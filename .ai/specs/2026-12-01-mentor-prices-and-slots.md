@@ -1,4 +1,5 @@
 # Mentor prices and 25/50-minute slots (E02-S03)
+> ⚠️ Superseded by `.ai/specs/2026-12-01-stripe-connect-onboarding.md` (2026-12-01) — sections: Q6 bookable predicate (adds payout not blocked); Delta requirements "Prices and slots follow the profile's visibility" and "The first bookable moment is recorded once"; MentorBookability isBookable/recordIfBookable hooks. Current state: see the new spec.
 
 Status: reviewed draft (2026-12-01): product owner answered Q1–Q10; cross-spec review corrections applied (see `.ai/analysis/2026-12-01-mentor-prices-and-slots-review.md`) and their product consequences approved as Q11–Q15; design-only; implementation blocked on E01 Phase 4, S01, S02 and both domain-foundation phases (see Dependencies)
 Issues: #17 (E02-S03), epic #9 (E02)

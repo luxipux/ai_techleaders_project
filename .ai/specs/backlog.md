@@ -62,3 +62,11 @@ E01 Q6a's original four-primitive follow-up was split by the product owner's dom
   is active before offers are usable in production.
   Batch 1 is sent only once E02-S02, E02-S03 and E03-S02 (#20) are live (S03 Q15); Connect (#18)
   is not part of that gate.
+- [Stripe Connect onboarding](2026-12-01-stripe-connect-onboarding.md) (E02-S04 #18, folds in
+  #28): needs E01 Phase 2/4, S02, S03 and both payments-foundation phases. Express accounts,
+  hosted onboarding, EEA + UK only; `ready` = transfers active, payouts enabled, nothing past due.
+  Fulfils payments-foundation contract 7 (refresh CLI, `refresh --all` backfill, real-DB proofs).
+  Amends S03: `unsupported`/`rejected` payout accounts make a mentor non-bookable (stamps kept).
+  Owes #20: evaluate the full `isBookable` (incl. payout-blocked) at booking. Owes #22:
+  `ConnectReadiness`. Epic #9's "with Connect onboarding" outcome is tracker drift (not edited).
+  Pre-live: DAC7/tax with the accountant next to domain-foundation Q11.

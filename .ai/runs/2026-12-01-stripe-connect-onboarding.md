@@ -1,0 +1,18 @@
+# Stripe Connect onboarding spec (E02-S04 #18, folding in #28)
+
+Goals:
+- Write the E02-S04 spec with om-spec-writing: a mentor completes Stripe Connect onboarding and
+  is marked ready for payout; unsupported countries are refused; #28 folded in
+- Fulfil payments-foundation consumer contract 7 (refresh CLI, backfill, real-DB race/failure/fence tests, friendly copy)
+- Product-owner Open Questions gate before drafting; fresh-context review; validation; commit
+
+Spec: [2026-12-01-stripe-connect-onboarding](../specs/2026-12-01-stripe-connect-onboarding.md)
+Status: done
+
+---
+
+## 2026-12-01
+- Covers: the full E02-S04 spec, design-only, written with om-spec-writing. The product owner answered Q1–Q16: one spec with #28 as Phase 1; the platform collects and #22 transfers; Express accounts with hosted onboarding; EEA + UK only; onboarding not required to be bookable, but `unsupported`/`rejected` block bookability (S03 partially superseded, annotation added); Stripe asks the business type; DAC7/tax as a pre-live accountant gate; CLI-only founder tools; ready = transfers active + payouts enabled + nothing past due. Backlog note added (#20 owes the full `isBookable`, #22 reads `ConnectReadiness`).
+- Decisions/pitfalls: a fresh-context review found 3 High, 7 Medium and 4 Low issues, all applied. Fixes: "verifying" mapped to `pending`, not `restricted`; write order around CHECKs (`choose_supported` before setting the country, `first_ready_at` before `verify`); country frozen by `create_requested_at`, with the metadata match limited to `not_created` rows; reset of `not_created` rows; `closed` rows skipped and deleted accounts treated as a no-op; justification and throttle for the side-effecting GET routes; Stripe-unconfigured predicate made consistent; S03 MODIFIED requirements restated in full; adoption budget; `details_submitted` stored; loopback-only fake Stripe base URL; 1 s lock discipline. Author default: `connect_account.*` audit kept forever. Lesson added.
+- Verified: lint, typecheck and test:coverage pass (154 tests, 100% coverage); git diff --check clean. Docs-only, so no build or integration run.
+- Remaining: implementation waits for E01 Phase 2/4, S02, S03 and the payments foundation. Branch pushed with no PR, at the product owner's request. Correct epic #9's outcome text when #18 is picked up.
