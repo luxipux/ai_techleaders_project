@@ -7,7 +7,11 @@ supersedes R06/D07; active, approved by the product owner on 2026-11-27 (see Dec
 Issues: #8 (E01), #13 (E01-S01), #14 (E01-S02)
 Source: `.ai/specs/product-brief.md`, `.ai/specs/backlog.md`
 Extends: `.ai/specs/implemented/2026-11-24-monorepo-foundation.md` (its step-3 follow-up "`/backend` authentication")
-Follow-up spec (owed, Q6a): `domain-foundation` (Money, versioned operator settings, lifecycle helper, webhook idempotency), due before E02-S03
+Follow-up spec (owed, Q6a; split approved by product owner 2026-12-01, domain-foundation Q1):
+[`domain-foundation`](2026-12-01-domain-foundation.md) delivers Money and versioned operator
+settings before E02-S03 (#17); `payments-foundation` owes the lifecycle helper and webhook
+idempotency before E02-S04 (#18) and E03-S02 (#20). Original Q6a grouped all four before E02-S03;
+Q1 revises only that delivery split/deadline, not E01 access behavior.
 
 ## 📝 TLDR
 
@@ -57,7 +61,8 @@ access layer that E02–E05 build on:
 
   Money, versioned settings, lifecycles and webhook idempotency have consumers too (E02-S03,
   E03-S02–S04, E04-S02, E05-S01–S03), but they are not access concerns. Per Q6a they get their own
-  `domain-foundation` spec.
+  follow-up specs: `domain-foundation` for Money/settings and `payments-foundation` for lifecycle
+  helper/webhook idempotency, per the approved Q1 split linked above.
 
 ## 📝 User stories
 
