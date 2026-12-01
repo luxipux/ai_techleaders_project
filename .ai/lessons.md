@@ -31,3 +31,5 @@ Don't duplicate: if a lesson already exists, update it instead.
 - [2026-12-01-retention-preserves-invitation-history](lessons/2026-12-01-retention-preserves-invitation-history.md) — anonymize invitation records without changing batch history or capacity; reissue never resets the original PII cutoff
 - [2026-12-01-deadline-clock-needs-live-capability](lessons/2026-12-01-deadline-clock-needs-live-capability.md) — a feature that starts a deadline clock needs the measured capability live first; write a release gate into the spec
 - [2026-12-01-erasure-not-gated-on-revocable-role](lessons/2026-12-01-erasure-not-gated-on-revocable-role.md) — let owners delete their own published data with `account.self`, not the revocable role that let them publish; `updatedAt` clocks give no grace from a revoke
+
+- [2026-12-01-profile-review-concurrency-and-retention](lessons/2026-12-01-profile-review-concurrency-and-retention.md) — approval fingerprints, latest-record revalidation, retention episodes and separate deadline/outcome evidence

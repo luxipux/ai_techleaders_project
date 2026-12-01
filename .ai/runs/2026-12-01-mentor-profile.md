@@ -5,10 +5,11 @@ Goals:
   tags and a plain description; publishing without a link is refused; no ratings (R04/N02, R16/D24)
 - Build on E01 (accounts and access) and E02-S01 (mentor invitations) primitives; keep GDPR
   retention bounded; stay out of E02-S03 (prices/slots) and E03-S01 (list/share link)
-- Autonomous run: log every open product question with its chosen default for the product owner
+- Record resolved product decisions and review against E02-S01, D31, backlog.md and #16;
+  apply specification corrections, report go/no-go and commit locally without pushing
 
 Spec: [2026-12-01-mentor-profile](../specs/2026-12-01-mentor-profile.md)
-Status: in-progress
+Status: done
 
 ---
 
@@ -35,3 +36,9 @@ Status: in-progress
 - Decisions/pitfalls: the miss is sticky (a later approval gives the mentor a deadline but doesn't undo the D18 miss) and is derived from `acceptedAt`/`publishWindowStartedAt` by UTC calendar date (start on D + 14 = miss). It applies whatever the cause, so an approval later than 14 days after acceptance also counts as a miss; the row shows "awaiting approval" so founders can qualify the readout.
 - Verified: lint passed after the edits (docs-only).
 - Remaining: no open questions. Push and open the design PR when authorized; implementation after E01 Phase 4 and S01. Status stays in-progress.
+
+## 2026-12-01 — Source review, corrections and local commit
+- Covers: severity-ranked pre-implementation report, corrected S02 contracts/Delta/test plan, traceability and GDPR release evidence; continued this journal and added/indexed a review lesson plus the existing retention lesson correction.
+- Decisions/pitfalls: preserved PO Q1–Q12/D31, S01 history/capacity and S03 outcome ownership; fixed approval fingerprints/latest-invitation races, stale-save retention, missed revoke episodes, 92-day observation bound, creation-based audit expiry, former-owner discovery/redirects and invalid test fixtures.
+- Verified: lint, typecheck, build and test:coverage passed (154 tests; statements/branches/functions/lines 100%); git diff --check passed. Documentation only; integration feature oracles are specified for implementation, not claimed executed.
+- Remaining: local review/fix/commit scope complete; no push or tracker writes. Implementation remains no-go until E01 Phase 4/S01 and final spec approval; real-profile release requires recorded privacy/residual-identifier/backup-erasure evidence and S01's S02/S03 release gate.
