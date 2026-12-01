@@ -39,3 +39,7 @@ Don't duplicate: if a lesson already exists, update it instead.
 - [2026-12-01-stamp-in-writer-transaction](lessons/2026-12-01-stamp-in-writer-transaction.md) — flush before raw checks, one `now` per operation, lock wrappers own the transaction, grid-valid e2e fixtures, bounded "undecided" in verdicts
 - [2026-12-01-capacity-and-time-spec-oracles](lessons/2026-12-01-capacity-and-time-spec-oracles.md) — count unissued capacity outside outcome totals, intersect acceptance constraints, pin clocks and label ambiguous endpoints
 - [2026-12-01-release-gate-matches-measured-predicate](lessons/2026-12-01-release-gate-matches-measured-predicate.md) — a measured window's release gate must include every story that makes its predicate literally true for users (D18 needs booking live)
+- [2026-12-01-webhook-refetch-and-claim-ordering](lessons/2026-12-01-webhook-refetch-and-claim-ordering.md) — re-fetch needs a transactional revision fence (corrected on second review); claim CHECKs, Connect other-mode acks, rollback-aware timeouts and allowlisted logs
+
+- [2026-12-01-webhook-observation-fences](lessons/2026-12-01-webhook-observation-fences.md) — fence observations with a transactional revision and refetch on conflict; lifecycle no-ops cannot prove remote writes
+- [2026-12-01-review-fixes-hide-product-choices](lessons/2026-12-01-review-fixes-hide-product-choices.md) — surface review fixes that change runbooks, delays, retention or forever-table shape to the product owner; sum every timeout and lock wait into a stated budget
