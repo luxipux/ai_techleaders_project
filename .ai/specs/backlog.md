@@ -39,8 +39,10 @@ E01 Q6a's original four-primitive follow-up was split by the product owner's dom
 - [Domain foundation](2026-12-01-domain-foundation.md): Money and versioned bounds/fee before
   E02-S03 #17. Phase 1 is independent; Phase 2 needs E01 Phase 2, plus the E01 runtime CLI
   prerequisites for its CLI step (provided by Phase 4 or added as runtime dependencies).
-- `payments-foundation` (spec owed): lifecycle helper and webhook idempotency before
-  E02-S04 #18 and E03-S02 #20. Domain foundation does not deliver these or payment execution.
+- [Payments foundation](2026-12-01-payments-foundation.md): lifecycle helper (generic, forever
+  `state_transition` history) and Stripe webhook idempotency before E02-S04 #18 and E03-S02 #20.
+  Both phases need E01 Phase 2; its CLI step needs E01 Phase 4. It refuses live Stripe keys until
+  #20's spec lifts the guard. No payment execution, concrete lifecycle or handler is delivered.
 - #20/#22 own immutable pre-Checkout monetary snapshots, payment outcomes and fee/payout tests;
   #25 consumes the settings service/CLI and retains its manual-action shared-note criterion.
   Domain foundation alone does not close #17/#20/#22/#25. Tracker bodies were not changed.
