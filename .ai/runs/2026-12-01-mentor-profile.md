@@ -1,0 +1,19 @@
+# Mentor profile spec (E02-S02: #16, epic #9)
+
+Goals:
+- Spec for E02-S02: an invited mentor publishes a profile with a public-work link, beachhead stack
+  tags and a plain description; publishing without a link is refused; no ratings (R04/N02, R16/D24)
+- Build on E01 (accounts and access) and E02-S01 (mentor invitations) primitives; keep GDPR
+  retention bounded; stay out of E02-S03 (prices/slots) and E03-S01 (list/share link)
+- Autonomous run: log every open product question with its chosen default for the product owner
+
+Spec: [2026-12-01-mentor-profile](../specs/2026-12-01-mentor-profile.md)
+Status: in-progress
+
+---
+
+## 2026-12-01
+- Covers: the E02-S02 spec, design-only (no code), written autonomously with om-spec-writing. Defaults Q1–Q10 are logged in "Open Questions — Resolved assumptions"; Q1 (uuid URL), Q6 (no pre-publication review) and Q7 (90-day retention after role loss) are marked ⚠ for the product owner.
+- Decisions/pitfalls: a fresh-eyes review found 2 High, 7 Medium and 6 Low issues. All were fixed: owner delete/unpublish moved to `account.self` (a former mentor could not erase their data), false "undo a mistaken revoke" claim removed, "more than 90 days" boundary pinned, URL validated on normalized `href`/`hostname`, metadata shares `findPublic`, AC3 test made concrete, the concurrency test mechanism stated, cleanup locks User rows, share-link/index surface trimmed. Lesson added.
+- Verified: lint, typecheck, build and test:coverage passed (154 tests, 100%). Docs-only change.
+- Remaining: product-owner review of the defaults, then push and open the design PR (not authorized in this run); implementation after E01 Phase 4. Status stays in-progress.

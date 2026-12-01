@@ -1,0 +1,16 @@
+# Self-service erasure must not depend on a role that can be revoked
+
+## Context
+Self-review of the E02-S02 mentor-profile spec. Every profile action, delete included, required
+`mentor.workspace`. After an operator revoked `mentor`, the owner could still see their hidden
+profile but could not delete it, so their personal data waited up to 90 days for cleanup.
+
+## Rule
+- When users publish personal data under a role, gate *creating/publishing* on that role but gate
+  *unpublish/delete of their own data* on plain ownership (`account.self` keyed by
+  `actor.userId`). Give the owner a reachable place to do it after losing the role.
+- A retention clock based on `updatedAt` bounds retention after role loss only because the former
+  owner can no longer edit. It does not give a grace period from the revoke; don't claim one.
+- State retention boundaries with one operator ("more than N days") and pin the N-day case in tests.
+
+Source: [mentor profile spec](../specs/2026-12-01-mentor-profile.md), self-review findings H1/H2.
