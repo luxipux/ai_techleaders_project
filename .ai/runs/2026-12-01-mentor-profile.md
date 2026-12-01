@@ -42,3 +42,9 @@ Status: done
 - Decisions/pitfalls: preserved PO Q1–Q12/D31, S01 history/capacity and S03 outcome ownership; fixed approval fingerprints/latest-invitation races, stale-save retention, missed revoke episodes, 92-day observation bound, creation-based audit expiry, former-owner discovery/redirects and invalid test fixtures.
 - Verified: lint, typecheck, build and test:coverage passed (154 tests; statements/branches/functions/lines 100%); git diff --check passed. Documentation only; integration feature oracles are specified for implementation, not claimed executed.
 - Remaining: local review/fix/commit scope complete; no push or tracker writes. Implementation remains no-go until E01 Phase 4/S01 and final spec approval; real-profile release requires recorded privacy/residual-identifier/backup-erasure evidence and S01's S02/S03 release gate.
+
+## 2026-12-01 — Post-review grilling decisions; design PR
+- Covers: product-owner decisions Q13–Q19 after the Codex review: approve refuses `owner_not_mentor` (new Delta scenario, contract, edge case, step 3 tests); audit-based revoke reconciliation accepted with keep + alert; 90–92-day retention wording; S03 owns the D18 readout; GDPR release gate blocks batch 1, tracked under #32; #16 AC1 refinement via a comment; `/account` controls kept. Analysis report gained a post-review note.
+- Decisions/pitfalls: once a listing hides an item, the matching action must refuse it too, otherwise side effects (here a publish window) can start for an unreachable owner. `.claude/settings.json` (local plugin toggle) is deliberately not committed.
+- Verified: lint (docs-only change).
+- Remaining: design PR review/approval of the spec (R1); implementation after E01 Phase 4 and S01.

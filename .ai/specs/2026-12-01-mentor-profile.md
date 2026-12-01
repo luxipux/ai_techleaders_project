@@ -1,6 +1,6 @@
 # Mentor profile with public work (E02-S02)
 
-Status: draft (2026-12-01; autonomous run with self-review fixes; product owner accepted Q1–Q5 and Q8–Q10, overrode Q6 (founder approval of the first publication) and Q7 (90 days from role revocation), and decided Q11 (publish window starts at approval, D31) and Q12 (no window 14 days after acceptance counts as not published); no open product questions remain; review corrections applied; implementation blocked on E01/S01 and final spec approval; GDPR release evidence is required below)
+Status: draft (2026-12-01; autonomous run with self-review fixes; product owner accepted Q1–Q5 and Q8–Q10, overrode Q6 (founder approval of the first publication) and Q7 (90 days from role revocation), and decided Q11 (publish window starts at approval, D31) and Q12 (no window 14 days after acceptance counts as not published); no open product questions remain; review corrections applied; post-review decisions Q13–Q19 recorded 2026-12-01; implementation blocked on E01/S01 and final spec approval; GDPR release evidence, tracked under #32, is required below)
 Issues: #16 (E02-S02), epic #9 (E02)
 Source: `.ai/specs/product-brief.md` (R04/N02, R16/D24, R13/D21, R07/D08, R17/D18, D30), `.ai/specs/backlog.md`
 Extends: `.ai/specs/2026-11-27-accounts-and-access.md`
@@ -25,7 +25,8 @@ Prices, slots and "bookable" status stay in E02-S03.
 ## 📝 Open Questions — Resolved assumptions (autonomous defaults)
 
 Written in an unattended run; each answer is what the design below uses. The product owner
-decided all of them on 2026-12-01 (marked **PO**); none remain open.
+decided all of them on 2026-12-01 (marked **PO**); none remain open. Q13–Q19 were decided after the
+pre-implementation review (`.ai/analysis/pre-implement-2026-12-01-mentor-profile.md`).
 
 | # | Question | Default chosen | Why | |
 |---|---|---|---|---|
@@ -41,6 +42,13 @@ decided all of them on 2026-12-01 (marked **PO**); none remain open.
 | Q10 | Split this story into the editor and the public page? | No. Neither ships value alone: AC1 needs both. One spec, one implementation PR with three phases. | Scope-cohesion check (skill rule). | **PO 2026-12-01: default accepted.** |
 | Q11 | When do a mentor's two weeks to publish a bookable session start (E02-S01 says at acceptance)? | **At founder approval of the first publication of their profile (D31).** Recorded once as `publishWindowStartedAt` on the accepted invitation and never reset; if the profile is already approved when the mentor accepts (re-invitation), it starts at acceptance. | With approval in the path (Q6), a start at acceptance would spend the mentor's two weeks on founder latency and make D18 measure it. | **PO 2026-12-01: decided** (replaces the earlier "document the risk" approach); partially supersedes R17/D18 and E02-S01, see S01 impact. |
 | Q12 | How do accepted mentors whose window never starts (no profile submitted, or never approved) count for D18? | **They count as not published once 14 days have passed since acceptance without a started window.** Derived from the stored dates, no new column: an accepted mentor is a D18 miss when `publishWindowStartedAt` is null and `acceptedAt + 14 days` has passed, or when its UTC start date is on or after acceptance date + 14 days (the calendar-date rule below). The count is sticky: a later approval gives the mentor their own deadline, but does not undo the D18 miss. `/backend/invitations` shows why (no profile, or awaiting approval). | Keeps every acceptor in D18's measurement. A mentor who does not engage within two weeks fails the check, as R17's original wording intended. | **PO 2026-12-01: decided** (overrode the default of showing them separately). |
+| Q13 | May a founder approve a profile whose owner no longer holds `mentor`? | **No.** `approve` refuses with `ConflictError("owner_not_mentor")`, exit 1, and changes nothing. After a re-grant the founder approves again; the fingerprint is unchanged, so the same command works. | `pending` and the operator preview already hide such profiles, and approval would start a publish window (D18 deadline) for someone who cannot publish. Replaces Q6's earlier "approval of a revoked owner's content is allowed". | **PO 2026-12-01: decided** (post-review). |
+| Q14 | How does cleanup detect a re-grant and second revoke between two runs? | Reconcile the stamp with the latest `role.revoked` audit event whose `data.role = "mentor"` (added additively to E01's role events if absent). Missing evidence → keep the profile, count an error and alert. | Keeps `RoleService` free of profile knowledge (Q7) while closing the early-deletion gap. Role events are kept forever, so evidence exists for every cohort created after the change. | **PO 2026-12-01: accepted** (post-review), including "missing evidence → keep + alert". |
+| Q15 | What retention period is promised to mentors? | "Deleted 90–92 days after you stop being a mentor, or immediately when you delete it yourself." Never before 90 days; no work to hit exactly 90. | Daily observation of the revoke (Q7) gives up to 92 days with runs ≤ 24 hours apart. | **PO 2026-12-01: accepted** (post-review). |
+| Q16 | Who reports D18 success or failure? | S02 shows three separate counts (deadline elapsed, D18 miss: no window within 14 days, window not started) and no failure total. E02-S03 (#17) owns bookable-publication evidence, combining it with Q12 misses without double-counting, and the D18 threshold. | Elapsed time is not evidence of non-publication; S03 owns that evidence. Batch 1 waits for S03 anyway (S01 release gate). | **PO 2026-12-01: accepted** (post-review). |
+| Q17 | How binding is the GDPR release evidence? | A hard blocker for sending batch 1 (real profiles), **tracked under #32**, not a new issue. Building and testing with fixtures is not blocked. | Keeps all personal-data erasure work in one place. | **PO 2026-12-01: decided** (post-review). |
+| Q18 | How is #16's AC1 reconciled with founder approval? | The issue body is unchanged; one comment on #16, posted with the design PR, records the Q6 refinement (save submits; approval makes the first publication public). | Reviewers checking against #16 see the approved refinement. | **PO 2026-12-01: accepted** (post-review). |
+| Q19 | Where can an owner manage their profile after losing the role? | `/account` shows status, preview, Unpublish and confirmed Delete for anyone who owns a profile (current or former mentor). | A single "your data" place that always works; no new top-level navigation. | **PO 2026-12-01: accepted** (post-review). |
 
 ## 📝 Dependencies
 
@@ -66,7 +74,7 @@ decided all of them on 2026-12-01 (marked **PO**); none remain open.
 
 ## 📝 Problem Statement
 
-- **#16 acceptance criteria:**
+- **#16 acceptance criteria** (the AC1 refinement is recorded in a #16 comment, Q18):
   1. Given an invited mentor, when they save a profile with a public-work link, tags and
      description, then it shows on their mentor page. The design holds for any `mentor` holder;
      "invited" is how the role is obtained (S01), not a separate check. Founder approval is an explicit, PO-approved refinement of this criterion: saving submits
@@ -257,14 +265,16 @@ order, every other path takes a suffix of it, and none takes them in reverse.
   exhaustion → `ConflictError("profile_busy")`, exit 1, ask the founder to retry. This handles
   first acceptance and re-invitation as well as idempotent acceptance without reverse locks.
   Unknown/deleted id → `NotFoundError`. Unpublished or already approved →
-  `ConflictError("not_awaiting_approval")`. Recomputed content fingerprint ≠ `version` →
+  `ConflictError("not_awaiting_approval")`. Owner without `mentor` (re-read under the User lock)
+  → `ConflictError("owner_not_mentor")` with no writes (Q13). Recomputed content fingerprint ≠ `version` →
   `ConflictError("profile_changed")` ("The profile changed after you reviewed it. Review it again.").
   Otherwise set `approvedAt = clock.now()`; stamp only the selected latest invitation when its
   window is null, using that same time, and never stamp an older invitation. Audit
   `mentor_profile.approved` with `{ invitationId }` only when a window started. One transaction:
-  failure leaves neither stamp. As Q6 permits, approval after a concurrent revoke may approve
-  content, but does not make it public. Hidden profiles are not discoverable through pending or
-  operator preview; this does not grant operators extra read access.
+  failure leaves neither stamp. A revoke committed before approval takes the User lock makes
+  approval fail with `owner_not_mentor` (Q13); a revoke committed after it hides the approved
+  page on the next request. Hidden profiles are not discoverable through pending or operator
+  preview, and cannot be approved.
 - `unpublish(actor)`: lock User. No profile or already unpublished → success, no audit
   (idempotent). Otherwise set `publishedAt = null` and audit `.unpublished`.
 - `delete(actor)`: lock User. No profile → success, no audit. Otherwise delete the row and audit
@@ -359,6 +369,9 @@ Operators get no other extra read: unpublished and hidden profiles stay private 
     access, preserve erasure records outside restored snapshots, and replay deletions before a
     restored service serves traffic. A restore drill must prove deleted profiles do not reappear.
     Do not invent an unapproved backup period or promise deletion from backups on the same day.
+    The gate is tracked under #32 (Q17) and blocks sending batch 1; fixture-based development
+    and testing are not blocked. The notice states retention as "deleted 90–92 days after you
+    stop being a mentor, or immediately when you delete it yourself" (Q15).
   - The page is `noindex`. Copies made outside DevMentor (link previews, screenshots, archives)
     cannot be recalled. The editor says so next to "Save and publish".
 
@@ -404,7 +417,7 @@ written. One migration adds the table and the S01 column.
 |---|---|---|---|
 | `saveMentorProfileAction` | `mentor.workspace` | `displayName`, `publicWorkUrl`, `stackTags[]`, `description` | redirect `/mentor/profile?saved=1` / `fail(validation_error)` |
 | `mentor:profile -- pending` (CLI) | operator shell (as E01 `user:role`) | — | exit 0; one line per awaiting profile: id, owner email, published at, version, preview URL; "No profiles awaiting approval" when empty |
-| `mentor:profile -- approve --id <uuid> --version <sha256>` (CLI) | operator shell | uuid, 64 lower-case hexadecimal characters (content fingerprint) | exit 0 "Approved; the page is public while the owner holds mentor"; exit 1 for invalid arguments, unknown id, `not_awaiting_approval`, `profile_changed`, `profile_busy`, or a database error |
+| `mentor:profile -- approve --id <uuid> --version <sha256>` (CLI) | operator shell | uuid, 64 lower-case hexadecimal characters (content fingerprint) | exit 0 "Approved; the page is public while the owner holds mentor"; exit 1 for invalid arguments, unknown id, `not_awaiting_approval`, `owner_not_mentor`, `profile_changed`, `profile_busy`, or a database error |
 | `unpublishMentorProfileAction` | `account.self` (owner = actor) | — | server-derived redirect: current mentor → `/mentor/profile`; former mentor → `/account`; no caller URL or Referer accepted |
 | `deleteMentorProfileAction` | `account.self` (owner = actor) | `confirm` = `"delete"` (checkbox) | server-derived redirect: current mentor → `/mentor`, former mentor → `/account`; `fail(validation_error)` when not confirmed |
 | `/account` own-profile section | `account.self` (owner = actor) | — | own-profile link/unpublish/delete controls, empty when no profile |
@@ -546,6 +559,11 @@ approves it, and later saves go public immediately.
   with the old version
 - THEN the CLI exits 1 with `profile_changed`, the profile stays awaiting approval, and approving
   with the new version succeeds
+
+##### Scenario: Approval of a revoked owner's profile
+- WHEN the owner's `mentor` role is revoked before a founder approves their awaiting profile
+- THEN the CLI exits 1 with `owner_not_mentor`, `approvedAt` and any invitation window stay null,
+  and after a re-grant the same `approve` command succeeds
 
 ##### Scenario: Operator preview
 - WHEN an operator opens an awaiting profile's page
@@ -752,7 +770,7 @@ passes" cases) and S01's unit tests for the invite page, the `/mentor` line and 
 | Founder approves while the mentor saves | Both lock the owner's User row. If changed content saves first, the fingerprint changes and approval fails with `profile_changed`. If the approval commits first, the save is a normal post-approval edit and goes live immediately. An identical-content save preserves the fingerprint and remains approvable; changed content cannot be approved with the old token. |
 | Mentor unpublishes while awaiting approval | No longer pending; `approve` exits 1 `not_awaiting_approval`. Re-publishing puts it back in the queue. |
 | Founder does not approve (content unsuitable) | No reject command. The founder tells the mentor directly; the mentor edits (new version) or the founder revokes `mentor` (R18 log). An unapproved profile is never public. |
-| Approval for a profile whose owner lost `mentor` | Allowed (it approves content); the page stays hidden until the role is back. |
+| Approval for a profile whose owner lost `mentor` | Refused: exit 1 `owner_not_mentor`, nothing written, no window started (Q13). After a re-grant the founder approves with the same version. |
 | Former mentor wants their data gone now | The owner preview offers "Delete profile" (`account.self`); no wait for cleanup. |
 | GitHub login renamed after the suggestion was saved | The saved link is the mentor's own data and is not rewritten. A new suggestion appears only when no profile exists. |
 | `githubLogin` missing (identity row without a login) | No suggestion; the field is empty. |
@@ -882,7 +900,7 @@ real-profile release also requires the GDPR evidence above.
    transition, `approvedAt` kept across edits/unpublish/re-publish, `mentorRoleLostAt` cleared by
    save, audit only on transitions, idempotent unpublish/delete, audit `data` free of profile text;
    `approve` for unknown id, `not_awaiting_approval` (unpublished, already approved),
-   `profile_changed`, retry exhaustion `profile_busy`, success. Equal-clock content edits change
+   `owner_not_mentor` (no writes, no window; same version succeeds after re-grant), `profile_changed`, retry exhaustion `profile_busy`, success. Equal-clock content edits change
    the fingerprint, identical content preserves it, and cleanup-only stamps do not change it.
    Revoke after guard but before save preserves content and retention stamp and returns forbidden.
    Integration (real PostgreSQL, black-box, as in E01/S01): two concurrent first saves give one
@@ -968,9 +986,10 @@ real-profile release also requires the GDPR evidence above.
    the profile cascades with the user; deletion lock order is invitation → User → profile
    (cascade), consistent with S01; `mentor_profile.*` audit events keep `actorUserId` and the profile
    id until each event’s creation-based 365-day cutoff; approved may also retain `invitationId`.
-   Document the #32 residual-identifier and backup-erasure release gate. Record the #17 (S03)
+   Document the #32 residual-identifier and backup-erasure release gate (tracked under #32, Q17). Record the #17 (S03)
    handoff locally: reuse `isPublic` as the profile prerequisite, define bookable publication and
-   timing evidence, combine Q12 misses without double-counting, and resolve unpublish effects.
+   timing evidence, combine Q12 misses without double-counting, own the D18 readout and threshold
+   (Q16), and resolve unpublish effects.
    Posting tracker comments requires authorization during implementation; this review posts none.
 11. **Archive the Delta** into `.ai/specs/capabilities/mentor-profile.md` and apply the MODIFIED
    requirement to `.ai/specs/capabilities/mentor-invitations.md` (created by S01's archive step),

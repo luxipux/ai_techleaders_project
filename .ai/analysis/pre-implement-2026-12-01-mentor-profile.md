@@ -96,3 +96,12 @@ oracles, not executed feature tests: mentor/account/invitation code does not yet
 
 Validation results are recorded in the appended task journal entry. Integration tests are not
 required for this documentation-only commit; no application/database/runtime code changed.
+
+## Post-review product decisions (2026-12-01)
+
+The product owner settled the remaining choices raised by this review (spec Q13–Q19): approval
+now refuses owners without `mentor` (`owner_not_mentor`, superseding M3's "approval still
+approves content"); H4's audit reconciliation is accepted with "missing evidence → keep + alert";
+retention is stated as 90–92 days; S03 owns the D18 readout; the GDPR release gate blocks batch 1
+and is tracked under #32; #16's AC1 refinement is recorded as a #16 comment; `/account` profile
+controls are kept. R1 (spec approval) remains with the design PR review.
