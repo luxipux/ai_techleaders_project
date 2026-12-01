@@ -1,6 +1,6 @@
 # Mentor profile with public work (E02-S02)
 
-Status: draft (2026-12-01; autonomous run: open questions resolved with defaults pending product-owner confirmation; self-review fixes applied)
+Status: draft (2026-12-01; autonomous run with self-review fixes; product owner answered Q1 (default accepted), Q6 (overridden: founder approval of the first publication) and Q7 (overridden: 90 days from role revocation); Q2–Q5 and Q8–Q10 defaults await confirmation)
 Issues: #16 (E02-S02), epic #9 (E02)
 Source: `.ai/specs/product-brief.md` (R04/N02, R16/D24, R13/D21, R07/D08, R17/D18, D30), `.ai/specs/backlog.md`
 Extends: `.ai/specs/2026-11-27-accounts-and-access.md`
@@ -12,26 +12,28 @@ Today a mentor (someone who accepted an E02-S01 invitation, or a founder granted
 E01's CLI) lands on E01's empty `/mentor` placeholder. They cannot say who they are, and DevMentor
 has no page a mentee could see. **Proposed (future behavior):** in `/mentor/profile` a mentor
 enters a public display name, one link to their public work, one to four of the four beachhead
-stack tags (TypeScript, React, Python, AI agents) and a plain description, then publishes. Their
+stack tags (TypeScript, React, Python, AI agents) and a plain description, then publishes. A
+founder approves the first publication through a CLI; after that, edits go live immediately. Their
 page `/mentors/<id>` then shows exactly that, with no rating or review (N02/R04). Publishing
 without a public-work link is refused. The mentor can unpublish or delete the profile at any time.
 Prices, slots and "bookable" status stay in E02-S03.
 
 ## 📝 Open Questions — Resolved assumptions (autonomous defaults)
 
-Written in an unattended run. Each answer is the default the design below uses; confirm or
-override it before approval. The defaults favour the smallest reversible surface.
+Written in an unattended run; each answer is what the design below uses. The product owner
+answered Q1, Q6 and Q7 on 2026-12-01 (marked **PO**). The other defaults still await confirmation
+and favour the smallest reversible surface.
 
 | # | Question | Default chosen | Why | |
 |---|---|---|---|---|
-| Q1 | What URL does a mentor page have? | `/mentors/<profile uuid>`. No vanity slug in this story; E03-S01 (share link, R13) may add a slug as an **additional** alias. | A uuid route can gain an alias later without breaking sent links. A slug chosen now would fix rename, reserved-word and redirect rules before the share-link story designs them. | ⚠ NEEDS HUMAN CONFIRMATION: the URL becomes a public contract once mentors share it (`BACKWARD_COMPATIBILITY.md` §2). |
+| Q1 | What URL does a mentor page have? | `/mentors/<profile uuid>`. No vanity slug in this story; E03-S01 (share link, R13) may add a slug as an **additional** alias. | A uuid route can gain an alias later without breaking sent links. A slug chosen now would fix rename, reserved-word and redirect rules before the share-link story designs them. | **PO 2026-12-01: default accepted.** |
 | Q2 | Is a published profile public before the mentor is bookable (prices and slots arrive in E02-S03)? | Yes, at its URL, but **unlisted** (no list exists until E03-S01) and served with `robots: noindex`. The page says the mentor is not taking bookings yet. E03-S01 decides indexing and listing. | AC1 requires the page to show the profile. `noindex` keeps personal data out of search engines until the product actually offers sessions. S01's release gate means invitees reach this only once S03 is live. | |
 | Q3 | Which name does the page show? | A profile-specific `displayName` (1–100 characters), prefilled from E01's `User.name`. | E01 sets `User.name` once from GitHub (sometimes only the login) and offers no way to edit it. The mentor should publish only what they typed and saw (consent before publication). | |
 | Q4 | Which fields does a profile have? | Exactly: display name, **one** public-work URL (`https://` only), 1–4 stack tags from the fixed four, and a plain-text description of 1–1,000 characters. No photo, headline, employer, timezone, languages or extra links. | Matches R04 ("a link to public work and a plain description") and R16 with no uploads, no outbound fetches, and no extra personal data. A timezone belongs with slots (E02-S03). | |
 | Q5 | Drafts, or publish-on-save? | No drafts. One form submits **"Save and publish"**, which validates every field. A profile row exists only in a valid state. "Unpublish" hides it and keeps the data. "Delete profile" erases it. Unpublish and delete stay available to the owner after they lose the role (see API Contracts). | This is the smallest state model that satisfies AC2: a profile without a link cannot be published because it cannot be saved at all. Unpublish and delete give the mentor control over a public page with personal data. | |
-| Q6 | Do operators review a profile before it goes live? (The mentor-list note says invitations wait for "the first-profile check".) | No review queue in the product. The founders read new pages by hand. Takedown is E01's `npm run user:role -- revoke --role mentor`, which hides the page on the next request; R18 says to log it in the shared operator note. | A queue adds an operator screen, states and notifications for about 20 mentors per batch. It is unclear whether the note's "first-profile check" means a review step or a recruitment decision. | ⚠ NEEDS HUMAN CONFIRMATION: if "first-profile check" means pre-publication review, add a `pending_review` state in a follow-up. |
-| Q7 | How long is a profile kept after its owner stops being a mentor? | The page disappears immediately, because visibility requires the `mentor` role. Daily `auth:cleanup` deletes a profile whose owner holds no `mentor` role and whose `updatedAt` is more than 90 days old. That is at most 90 days after the role is lost, plus cleanup delay: a former mentor cannot change the profile, so `updatedAt` stops moving. The owner can delete it themselves at any time, even without the role. A profile is deleted with its user (#32, FK cascade). | It bounds retention with no new column and no change to E01's `RoleService`. Accepted cost: the clock runs from the last edit, not from the revoke, so after a mistaken revoke an old profile may be deleted at the next cleanup and has to be re-entered. Measuring from the revoke would need a new column or business logic reading the audit log. | ⚠ NEEDS HUMAN CONFIRMATION: personal-data retention (GDPR). |
-| Q8 | What is audited? | `mentor_profile.published` (first publish and re-publish), `.unpublished` and `.deleted`, with ids only, kept 365 days. Content edits to an already published profile are not audited, and cleanup deletions are counted but not audited, as in E01. | It answers "when did this mentor go live" for the founders' D18 readout without copying personal data into the log. | |
+| Q6 | Do operators review a profile before it goes live? (The mentor-list note says invitations wait for "the first-profile check".) | **The first publication of a profile needs a founder's approval, given through a CLI; later edits, unpublish and re-publish do not.** A founder lists pending profiles (`npm run mentor:profile -- pending`), previews each on its page, and approves it (`npm run mentor:profile -- approve --id <id> --version <v>`). Approval belongs to the profile row, so delete-and-recreate needs a new approval. Takedown after approval stays E01's `npm run user:role -- revoke --role mentor`, logged in the shared operator note (R18). | The CLI matches E01's operator tooling (`user:role`) and needs no backend screen. The `--version` check stops a founder from approving content that changed after they read it. Binding approval to the row closes the delete-and-recreate bypass. | **PO 2026-12-01: overridden** (autonomous default was no review). |
+| Q7 | How long is a profile kept after its owner stops being a mentor? | **90 days counted from role revocation.** The page disappears immediately, because visibility requires the `mentor` role. Daily `auth:cleanup` stamps `mentorRoleLostAt` the first time it sees a profile whose owner holds no `mentor` role, clears the stamp if the role is back, and deletes the profile once the stamp is more than 90 days old. The owner can delete it themselves at any time, even without the role. A profile is deleted with its user (#32, FK cascade). | A re-grant within 90 days of the revoke restores the profile unchanged, whatever its last edit date. The stamp is taken by cleanup, not inside E01's `RoleService.revoke`, so E01's contract is unchanged. With daily cleanup the stamp is at most one day after the revoke. Deletion therefore happens 90–91 days after revocation, never earlier, and later only if cleanup runs are missed (E01 requires daily scheduling with failure alerts). | **PO 2026-12-01: overridden** (autonomous default counted from the last edit). |
+| Q8 | What is audited? | `mentor_profile.published` (the mentor publishes or re-publishes), `.approved` (a founder, via the CLI), `.unpublished` and `.deleted`, with ids only, kept 365 days. Content edits to an already published profile are not audited, and cleanup deletions are counted but not audited, as in E01. | It answers "when did this mentor go live" for the founders' D18 readout without copying personal data into the log. | |
 | Q9 | Should this story pre-fill the public-work link from GitHub? | Yes, as a suggestion only: on the first visit the field is pre-filled with `https://github.com/<githubLogin>` from E01's `AuthIdentity`, and nothing is saved until the mentor submits. | "My GitHub is my profile" (mentor interview). Mentors always have GitHub (D30), so the suggestion is free and needs no network call. | |
 | Q10 | Split this story into the editor and the public page? | No. Neither ships value alone: AC1 needs both. One spec, one implementation PR with two phases. | Scope-cohesion check (skill rule). | |
 
@@ -46,7 +48,10 @@ override it before approval. The defaults favour the smallest reversible surface
   Whichever of S01/S02 merges second keeps both additions on `/mentor`: S01's publish-by line and
   S02's profile card.
 - **E02-S01 release gate (its grilling Q9):** the founders send batch 1 only once E02-S02 and
-  E02-S03 are live. This story is half of that gate. It adds no gate of its own.
+  E02-S03 are live. This story is half of that gate. It adds no code gate of its own, but approval
+  (Q6) adds an operational duty: while a batch is open, the founders run `mentor:profile -- pending`
+  at least daily, because approval time comes out of each mentor's 14-day publish-by window (see
+  Risks).
 - **Unblocks E02-S03 (#17)**, which must treat "published profile" (below) as a precondition of
   "bookable". It also unblocks E03-S01 (#19), which reuses the visibility predicate for the list
   and may add a share-link alias.
@@ -58,7 +63,7 @@ override it before approval. The defaults favour the smallest reversible surface
   1. Given an invited mentor, when they save a profile with a public-work link, tags and
      description, then it shows on their mentor page. The design holds for any `mentor` holder;
      "invited" is how the role is obtained (S01), not a separate check. Tests use E01's CLI grant;
-     if S01 has merged first, step 5's E2E adds one path through invitation acceptance.
+     if S01 has merged first, step 6's E2E adds one path through invitation acceptance.
   2. Given a profile with no public-work link, when they publish, then it is blocked (negative).
   3. Given any mentor page, then it shows no rating or review (N02) and only the four beachhead
      stack tags (R16).
@@ -84,16 +89,25 @@ override it before approval. The defaults favour the smallest reversible surface
 
 ## 📝 Proposed Solution
 
-**A mentor-owned profile, published by the mentor and visible only while they are a mentor.**
+**A mentor-owned profile, published by the mentor, approved once by a founder, and visible only
+while they are a mentor.**
 
 - **Visibility predicate (one definition, reused later).** A profile is *public* when
-  `publishedAt` is set **and** its user currently holds `mentor`. It lives in one service method,
+  `publishedAt` is set, `approvedAt` is set, **and** its user currently holds `mentor`. It lives in one service method,
   so E03-S01's list and E02-S03's "bookable" check reuse it rather than re-deriving it. Revoking
   `mentor` (E01 CLI) hides the page on the next request with no profile write.
 - **Save is publish (Q5).** `Save and publish` validates all fields, upserts the profile and sets
   `publishedAt` if it was null. Saving an already published profile updates it in place and keeps
   `publishedAt`. `Unpublish` clears `publishedAt`. `Delete profile` removes the row, so a later
-  profile gets a new id and URL and the old link stays dead.
+  profile gets a new id and URL, needs approval again, and the old link stays dead.
+- **First publication is approved (Q6).** Until a founder approves it, a published profile is
+  *awaiting approval*: visible to its owner and to operators (preview), 404 to everyone else.
+  `approvedAt` is set once and never cleared. Edits, unpublish and re-publish keep it, so approved
+  mentors change their page without waiting. The approval CLI follows E01's `user:role` pattern
+  (`tsx`, root env loader, `orm.em.fork()`, `closeOrm()` in `finally`, exit codes 0/1).
+- **Retention clock from revocation (Q7).** Cleanup stamps `mentorRoleLostAt` the first time it
+  finds an owner without `mentor`, clears it when the role is back, and deletes 90 days after the
+  stamp.
 - **Ownership by actor, not by id.** The editor and its actions always load "the profile of
   `actor.userId`" and never take a profile id from the client, so there is no id to probe. The
   public page goes through a `mentorProfile` policy (`assertCan`), so a hidden profile and an
@@ -107,8 +121,10 @@ override it before approval. The defaults favour the smallest reversible surface
 |---|---|
 | Mentor-only editor | existing permission `mentor.workspace` ("E02 pages extend it"); `definePage` / `defineAction` |
 | Public page that hides non-visible profiles | `definePolicy` + `assertCan` (404), its second real consumer after `User` |
-| Owner preview on the public page | `CurrentActor.get()` resolved explicitly on a public page (E01's `/sign-in` pattern, also S01's `/invite`) |
-| Audit + retention | `AuditLog.record`, three new `AuditAction`s in `AUDIT_RETENTION` |
+| Owner and operator preview on the public page | `CurrentActor.get()` resolved explicitly on a public page (E01's `/sign-in` pattern, also S01's `/invite`) |
+| Operator review permission | new `mentor.profile.review` → operator in `permissions.ts` (E01: later specs add their permissions there) |
+| Approval command | E01's CLI pattern (`user:role`): `tsx --conditions=react-server`, root env, forked EM, `AuditLog` with a `cli:<osUser>` actor |
+| Audit + retention | `AuditLog.record`, four new `AuditAction`s in `AUDIT_RETENTION` |
 | Time | `Clock` (`publishedAt`, cleanup cutoff) |
 | Retention | `npm run auth:cleanup`, one more bounded rule |
 | Forms | `ActionResult`; frontend `ActionForm` / `Field` / `SubmitButton` / `FormMessage` (Tailwind) |
@@ -123,6 +139,12 @@ override it before approval. The defaults favour the smallest reversible surface
 - *Free-form tags:* R16 limits tags to the beachhead. A fixed enum with a database check makes AC3
   structural rather than a display filter.
 - *A vanity slug now:* see Q1.
+- *Approval in a backend screen (`/backend/profiles`):* more UI and tests for about 20 profiles
+  per batch; the CLI plus the existing public page as a preview does the same job (Q6).
+- *Approving every edit:* would delay corrections and keep approved mentors waiting; the product
+  owner asked for first publication only.
+- *Stamping the revocation time inside `RoleService.revoke`:* exact to the second, but E01's role
+  service would have to know about profiles. A daily cleanup stamp is at most a day late (Q7).
 - *Markdown description:* "plain description" (R04). Rendering plain text removes the XSS and
   link-spam surface of rich text.
 
@@ -144,7 +166,8 @@ flowchart LR
   classDef later fill:#fff,color:#111,stroke:#9ca3af,stroke-dasharray:4
   ws["/mentor\n(profile card)"]:::new
   edit["/mentor/profile\n(definePage, mentor.workspace)"]:::new
-  acts["save / unpublish / delete\n(defineAction, mentor.workspace)"]:::new
+  acts["save / unpublish / delete\n(defineAction)"]:::new
+  cli["npm run mentor:profile\npending / approve (operator CLI)"]:::new
   pub["/mentors/[profileId]\n(definePage, public)"]:::new
   svc["MentorProfileService (scoped)"]:::new
   pol["mentorProfile policy"]:::new
@@ -154,6 +177,7 @@ flowchart LR
   ws --> svc
   edit --> svc
   acts --> svc
+  cli --> svc
   pub --> svc
   pub --> pol
   svc --> audit
@@ -171,13 +195,15 @@ duplicating it.
 |---|---|
 | `db` | entity `MentorProfile`; enum `StackTag`; migration `--name mentor-profile` + snapshot |
 | `app/src/server/mentor-profile/` | `mentor-profile-service.ts`, `stack-tags.ts` (values + display labels), `profile-input.ts` (zod schema shared by action and tests), constant `PROFILE_RETENTION_DAYS = 90` |
-| `app/src/server/access/` | `policies/mentor-profile.ts`; `audit-log.ts`: three actions + retention |
+| `app/src/server/access/` | `policies/mentor-profile.ts`; `permissions.ts`: `mentor.profile.review` → operator; `audit-log.ts`: four actions + retention |
 | `app/src/app/(frontend)/mentor/` | `page.tsx` (profile card replaces E01's placeholder copy); `profile/page.tsx`, `profile/actions.ts`, `profile/_components/` |
 | `app/src/app/(frontend)/mentors/[profileId]/` | `page.tsx` (public, `generateMetadata` with `robots: { index: false }`) |
-| `app/src/cli/auth-cleanup.ts` | one more retention rule |
+| `app/src/cli/auth-cleanup.ts` | one more retention rule (stamp, clear, delete) |
+| `app/src/cli/mentor-profile.ts` + `package.json` script `mentor:profile` | `pending` and `approve --id <uuid> --version <iso>` |
 
-No new dependencies, env vars, Route Handlers, permissions or navigation items. "Mentor workspace"
-already links to `/mentor`.
+No new dependencies, env vars, Route Handlers or navigation items. One new permission
+(`mentor.profile.review`) and one new npm script (`mentor:profile`). "Mentor workspace" already
+links to `/mentor`.
 
 **MentorProfileService** (scoped; `Pick<Cradle, "em" | "clock" | "auditLog">`). Each mutating
 method owns one short explicit transaction on the request `em` (E01 transaction boundary). It
@@ -189,28 +215,38 @@ involve profiles.
 - `getOwn(actor)`: the actor's profile or `null`, plus a `suggestedPublicWorkUrl` from
   `githubLogin` when no profile exists.
 - `save(actor, input)`: validated input (below). Lock User, insert or update the actor's profile,
-  set `publishedAt = clock.now()` when it was null, and audit `mentor_profile.published` on that
-  transition only. Returns `{ profileId }`.
+  set `publishedAt = clock.now()` when it was null, clear `mentorRoleLostAt` (the actor holds
+  `mentor`), and audit `mentor_profile.published` on the null → set transition only. Returns
+  `{ profileId, status }` (`awaiting_approval` or `public`).
+- `listPending()` (CLI): profiles with `publishedAt` set and `approvedAt` null, oldest first, with
+  owner email, `publishedAt`, `version` (= `updatedAt` as ISO 8601 with milliseconds) and preview URL.
+- `approve(by, profileId, version)` (CLI; `by = { kind: "cli", osUser }`): lock the owner's User
+  row, then the profile. Unknown id → `NotFoundError`. Not awaiting approval (unpublished or
+  already approved) → `ConflictError("not_awaiting_approval")`. `updatedAt` ≠ `version` →
+  `ConflictError("profile_changed")` ("The profile changed after you reviewed it. Review it again.").
+  Otherwise set `approvedAt = clock.now()` and audit `mentor_profile.approved`. The owner's role is
+  not checked: visibility already requires it.
 - `unpublish(actor)`: lock User. No profile or already unpublished → success, no audit
   (idempotent). Otherwise set `publishedAt = null` and audit `.unpublished`.
 - `delete(actor)`: lock User. No profile → success, no audit. Otherwise delete the row and audit
   `.deleted` (subject = the deleted profile id).
 - `findPublic(profileId, actor)`: load the profile joined with the owner's `mentor` role, then
-  `assertCan(mentorProfilePolicy, actor, "read", profile)`. Returns the display fields and an
-  `isOwnerPreview` flag.
-- `isPublic(profile)`: `publishedAt != null && ownerHasMentorRole`. Only this single-profile form
+  `assertCan(mentorProfilePolicy, actor, "read", profile)`. Returns the display fields and a
+  `preview` value: `null` (public), `{ as: "owner", reason }` or `{ as: "operator", approveCommand }`.
+- `isPublic(profile)`: `publishedAt != null && approvedAt != null && ownerHasMentorRole`. Only this single-profile form
   ships. E03-S01 adds the list (SQL) form next to it, with a test that both forms agree.
 
 The guard checks `mentor.workspace` before the handler runs. A role revoked between the guard and
 the commit still lets the save land, but the page stays hidden because `isPublic` needs the role.
 No re-check under the lock is needed.
 
-**`mentorProfile` policy:** `read` is allowed when `isPublic`, or when the actor owns the profile
-(owner preview of an unpublished profile, or after losing the role). There are no other actions:
+**`mentorProfile` policy:** `read` is allowed when `isPublic`; when the actor owns the profile
+(owner preview: unpublished, awaiting approval, or after losing the role); or when the actor has
+`mentor.profile.review` and the profile is awaiting approval (operator preview for the review). There are no other actions:
 mutations are keyed by `actor.userId` and never by a resource id. `save` needs `mentor.workspace`.
 `unpublish` and `delete` need only `account.self` (every signed-in user), so a former mentor can
-still erase their own hidden profile (GDPR); for a user without a profile they are no-ops. Operators get no extra read.
-They look at public pages like anyone else.
+still erase their own hidden profile (GDPR); for a user without a profile they are no-ops.
+Operators get no other extra read: unpublished and hidden profiles stay private to their owner.
 
 **Input validation (`profile-input.ts`, zod; same schema in the action and the unit tests):**
 
@@ -225,29 +261,38 @@ They look at public pages like anyone else.
 
 | Entity (table) | Fields | Constraints / notes |
 |---|---|---|
-| `MentorProfile` (`mentor_profile`) | `...baseProperties`, `user` → User, `displayName` text, `publicWorkUrl` text, `stackTags` `text[] not null` (values from `StackTag`; not a native PostgreSQL enum, so the `<@` check type-checks), `description` text, `publishedAt` datetime? | unique `user`; FK `user` **on delete cascade**. Checks: `char_length(display_name)` 1–100; `char_length(public_work_url)` ≤ 2048 and `public_work_url like 'https://%'`; `cardinality(stack_tags)` 1–4 and `stack_tags <@ array['typescript','react','python','ai-agents']`; `char_length(description)` 1–1000. No extra index: about 100 rows in 1.0. |
+| `MentorProfile` (`mentor_profile`) | `...baseProperties`, `user` → User, `displayName` text, `publicWorkUrl` text, `stackTags` `text[] not null` (values from `StackTag`; not a native PostgreSQL enum, so the `<@` check type-checks), `description` text, `publishedAt` datetime?, `approvedAt` datetime?, `mentorRoleLostAt` datetime? | unique `user`; FK `user` **on delete cascade**. Checks: `char_length(display_name)` 1–100; `char_length(public_work_url)` ≤ 2048 and `public_work_url like 'https://%'`; `cardinality(stack_tags)` 1–4 and `stack_tags <@ array['typescript','react','python','ai-agents']`; `char_length(description)` 1–1000. No extra index: about 100 rows in 1.0. No database check ties `approvedAt` to `publishedAt`: an approved profile may be unpublished later. The approver is in the audit log, not on the row. |
 
 - `StackTag` is a TypeScript union with display labels in `stack-tags.ts`. Changing the set needs
   a superseding R16 record, a migration replacing the check, and a decision on existing rows. That
   path is deliberately hard (AC3).
-- Status is derived: no row → *not created*; `publishedAt` null → *unpublished*; set and owner is
-  mentor → *public*; set and owner is not mentor → *hidden* (shown to the owner as "Hidden: you no
-  longer hold the mentor role").
+- Status is derived, in this order: no row → *not created*; owner not mentor → *hidden* ("Hidden:
+  you no longer hold the mentor role"); `publishedAt` null → *unpublished*; `approvedAt` null →
+  *awaiting approval*; otherwise *public*.
 - No GIN index on `stackTags` yet. E03-S01 adds whatever its list query needs.
 - **Sensitive data and retention.** Every field is personal data that the mentor chose to publish.
   - Erasure on request: the owner deletes the profile (immediate hard delete), also after losing
     the role, from the owner preview. A user deletion
     (#32) cascades.
-  - Retention after leaving the role (Q7): `auth:cleanup` deletes rows whose user holds no
-    `mentor` role and whose `updatedAt` is **more than** 90 days old (exactly 90 days is kept). Each batch
-    first locks the owners' User rows (`FOR UPDATE SKIP LOCKED`), re-checks the role under the lock,
-    and only then deletes, so a concurrent re-grant cannot lose to cleanup; skipped rows are retried
-    the next day. It deletes at most E01's 10 × 1,000
-    rows per run, reports counts only, and running it again is safe. An unpublished profile of a
+  - Retention after leaving the role (Q7, 90 days from revocation). Each `auth:cleanup` run:
+    1. **stamps** `mentorRoleLostAt = now` on profiles with a null stamp whose owner holds no
+       `mentor` role;
+    2. **clears** the stamp on profiles whose owner holds `mentor` again;
+    3. **deletes** profiles whose stamp is **more than** 90 days old (exactly 90 days is kept). Each
+       delete batch first locks the owners' User rows (`FOR UPDATE SKIP LOCKED`), re-checks the role
+       under the lock, and only then deletes, so a concurrent re-grant cannot lose to cleanup;
+       skipped rows are retried the next day.
+
+    Each step processes at most E01's 10 × 1,000 rows per run, reports counts only, and running it
+    again is safe. Because the stamp is taken at the first daily run after the revoke, deletion
+    happens 90–91 days after revocation and never earlier. Missed runs delay it, which is an
+    erasure failure under E01's alerting, not an extension of the policy. A role lost and regained
+    between two runs is never stamped. An unpublished profile of a
     current mentor is kept while they remain a mentor. It is theirs to edit or delete.
   - Audit `data` is empty. `subjectId` is the profile id and the actor is the owner's user id, the
     same identifiability E01 accepts and #32 resolves. Nothing from the profile text reaches logs
     or audit.
+  - `approvedAt` and `mentorRoleLostAt` are timestamps about the mentor and are erased with the row.
   - The page is `noindex`. Copies made outside DevMentor (link previews, screenshots, archives)
     cannot be recalled. The editor says so next to "Save and publish".
 
@@ -274,13 +319,17 @@ written. One migration adds the table.
 
 | Entry | Access | Input (zod) | Result |
 |---|---|---|---|
-| `saveMentorProfileAction` | `mentor.workspace` | `displayName`, `publicWorkUrl`, `stackTags[]`, `description` | redirect `/mentor/profile?published=1` / `fail(validation_error)` |
+| `saveMentorProfileAction` | `mentor.workspace` | `displayName`, `publicWorkUrl`, `stackTags[]`, `description` | redirect `/mentor/profile?saved=1` / `fail(validation_error)` |
+| `mentor:profile -- pending` (CLI) | operator shell (as E01 `user:role`) | — | exit 0; one line per awaiting profile: id, owner email, published at, version, preview URL; "No profiles awaiting approval" when empty |
+| `mentor:profile -- approve --id <uuid> --version <iso>` (CLI) | operator shell | uuid, ISO timestamp | exit 0 "Approved; the page is public while the owner holds mentor"; exit 1 for invalid arguments, unknown id, `not_awaiting_approval`, `profile_changed`, or a database error |
 | `unpublishMentorProfileAction` | `account.self` (owner = actor) | — | redirect to the page it came from (`/mentor/profile` or the owner preview) |
 | `deleteMentorProfileAction` | `account.self` (owner = actor) | `confirm` = `"delete"` (checkbox) | redirect `/mentor` / `fail(validation_error)` when not confirmed |
 | `/mentor` | `mentor.workspace` | — | page (profile card) |
-| `/mentor/profile` | `mentor.workspace`, `returnTo: "/mentor/profile"` | `?published=1` (display only) | page |
-| `/mentors/[profileId]` | public | `profileId` uuid path segment | page; malformed, unknown or hidden → `notFound()` (404) |
+| `/mentor/profile` | `mentor.workspace`, `returnTo: "/mentor/profile"` | `?saved=1` (display only) | page |
+| `/mentors/[profileId]` | public | `profileId` uuid path segment | page; malformed, unknown, or not visible to this actor → `notFound()` (404) |
 
+- The approval CLI prints the owner email to the operator's terminal only: it is never logged or
+  written to audit `data`. CLI output is the same channel E01's `user:role` uses.
 - All three actions also return E01's generic `unauthorized` / `forbidden` / `internal_error`.
   Nothing else is client-visible.
 - New `AuditAction`s and `AUDIT_RETENTION` entries:
@@ -288,12 +337,14 @@ written. One migration adds the table.
   | Action | Subject | Retention |
   |---|---|---|
   | `mentor_profile.published` | profile | 365 days |
+  | `mentor_profile.approved` | profile (actor `cli:<osUser>`) | 365 days |
   | `mentor_profile.unpublished` | profile | 365 days |
   | `mentor_profile.deleted` | profile | 365 days |
 
 ## 📝 UI/UX
 
-All three screens are **frontend** (Tailwind utilities, E01 form primitives). No backend screen.
+All three screens are **frontend** (Tailwind utilities, E01 form primitives). No backend screen:
+approval is a CLI.
 
 **`/mentor`** (replaces E01's "Profile, prices and slots come next"):
 - S01's line "Publish a bookable session by <date> (UTC)" when the mentor has an accepted
@@ -301,6 +352,9 @@ All three screens are **frontend** (Tailwind utilities, E01 form primitives). No
 - A profile card:
   - no profile: "Create your public profile" → `/mentor/profile`;
   - unpublished: "Your profile is not public" with "Edit and publish";
+  - awaiting approval: "Waiting for a founder to approve your first publication. You can keep
+    editing; your page goes public once it is approved." with "Preview" and "Edit" (no
+    notification on approval: 1.0 has no email channel; the card changes on the next visit);
   - public: "Your profile is public", "View page" and "Edit" (no copyable URL: sharing is E03-S01).
 
   (The *hidden* state cannot reach `/mentor`, because that page needs the role; it appears only in
@@ -314,11 +368,13 @@ All three screens are **frontend** (Tailwind utilities, E01 form primitives). No
   Python, AI agents; description (textarea, plain text, hint "Plain text. Links and formatting are
   not shown as links.").
 - Above the button: "Your name, link, stacks and description will be public at your page's
-  address. People can copy what they see; deleting your profile removes the page, not copies."
+  address. A founder approves your first publication; later changes go live immediately. People can copy what they see; deleting your profile removes the page, not copies."
 - Buttons: "Save and publish" (always). When a profile exists: "Unpublish" (if published) and
   "Delete profile" behind a confirmation checkbox "I understand this deletes my profile and its
   address".
-- After saving: `FormMessage` "Published." plus a "View page" link (the link arrives with Phase 2).
+- After saving: `FormMessage` "Published." (approved profile) or "Submitted. A founder will approve
+  your page before it goes public." (first publication), plus a "View page" / "Preview" link (the
+  link arrives with Phase 2).
 - Field errors via `Field` (`aria-invalid`, `aria-describedby`). The entered values are kept on
   error. A missing link shows the field error and nothing is saved or published (AC2).
 
@@ -331,8 +387,12 @@ All three screens are **frontend** (Tailwind utilities, E01 form primitives). No
 - No rating, stars, review, testimonial, session count or "verified" badge anywhere (N02, AC3).
 - Owner preview (actor owns a non-public profile): banner "Only you can see this page. It is not
   public: <reason>." Reason *unpublished*: link "Edit and publish" to `/mentor/profile`. Reason
+  *awaiting approval*: "A founder will approve it soon" and "Edit". Reason
   *hidden* (no mentor role): no editor link, which would be 403; instead "Delete profile" with the
   same confirmation checkbox, so a former mentor can erase their data themselves.
+- Operator preview (actor has `mentor.profile.review`, profile awaiting approval, actor not the
+  owner): banner "Awaiting approval. Approve with: `npm run mentor:profile -- approve --id <id>
+  --version <v>`" with the current version, so the command matches what the operator is reading.
 - Metadata: title via `title.absolute`, "<displayName> · DevMentor mentor" (lesson
   `next-title-template-scope`); `robots: { index: false, follow: false }`. `generateMetadata` and
   the page both call the same `findPublic(profileId, actor)`, memoized per request with React
@@ -348,17 +408,33 @@ All three screens are **frontend** (Tailwind utilities, E01 form primitives). No
 #### ADDED Requirement: A mentor publishes a profile with public work
 The system SHALL let a user holding `mentor` save a profile with a display name, one https
 public-work link, one to four beachhead stack tags and a plain description. Saving publishes it
-at `/mentors/<profileId>`.
+at `/mentors/<profileId>`; the first publication of a profile goes public only after a founder
+approves it, and later saves go public immediately.
 
-##### Scenario: Save and publish
+##### Scenario: Save, approve and publish
 - WHEN a mentor submits a display name, `https://github.com/jane`, tags TypeScript and React, and
   a description
-- THEN `/mentors/<profileId>` shows exactly those values, and `mentor_profile.published` is recorded
+- THEN `mentor_profile.published` is recorded, `/mentors/<profileId>` is 404 to anonymous visitors
+  and shows the owner an "awaiting approval" preview, and `mentor:profile -- pending` lists it
+- WHEN a founder runs `mentor:profile -- approve` with that id and the listed version
+- THEN `/mentors/<profileId>` shows exactly the submitted values to everyone, and
+  `mentor_profile.approved` is recorded with a `cli:` actor
+
+##### Scenario: Approval of a changed profile
+- WHEN the mentor edits an awaiting profile after the founder listed it, and the founder approves
+  with the old version
+- THEN the CLI exits 1 with `profile_changed`, the profile stays awaiting approval, and approving
+  with the new version succeeds
+
+##### Scenario: Operator preview
+- WHEN an operator opens an awaiting profile's page
+- THEN they see the content with the approve command and current version; an operator opening an
+  unpublished or hidden profile gets 404
 
 ##### Scenario: Edit a published profile
 - WHEN the mentor changes the description and saves again
-- THEN the page shows the new description, the profile id and URL are unchanged, and no second
-  `mentor_profile.published` is recorded
+- THEN the page shows the new description immediately, with no new approval; the profile id and
+  URL are unchanged, and no second `mentor_profile.published` is recorded
 
 ##### Scenario: Concurrent first saves
 - WHEN the same mentor submits the form from two tabs at once and has no profile yet
@@ -401,12 +477,14 @@ SHALL accept and show only the stack tags TypeScript, React, Python and AI agent
 
 #### ADDED Requirement: Only public profiles are visible
 The system SHALL show a mentor page only while the profile is published and its owner holds
-`mentor`, and SHALL otherwise answer exactly as for an unknown id (404), except to the owner.
+`mentor`, and has been approved once, and SHALL otherwise answer exactly as for an unknown id
+(404), except to the owner and, for a profile awaiting approval, to operators.
 
 ##### Scenario: Unpublish
 - WHEN the mentor unpublishes
 - THEN the page returns 404 to everyone else, shows the owner a "not public" preview, and
-  `mentor_profile.unpublished` is recorded; saving again re-publishes at the same URL
+  `mentor_profile.unpublished` is recorded; saving again re-publishes at the same URL without a
+  new approval
 
 ##### Scenario: Mentor role revoked
 - WHEN an operator revokes the owner's `mentor` role with E01's CLI
@@ -422,13 +500,13 @@ The system SHALL show a mentor page only while the profile is published and its 
 
 #### ADDED Requirement: Mentor profile data is removable and bounded
 The system SHALL let the mentor delete their profile, delete it with their user, and delete it in
-daily cleanup once the owner holds no `mentor` role and the profile has not changed for more than
-90 days. The owner SHALL be able to delete it even after losing the role.
+daily cleanup more than 90 days after the owner's `mentor` role was revoked (as first recorded
+by cleanup), unless the role is back. The owner SHALL be able to delete it even after losing the role.
 
 ##### Scenario: Mentor deletes the profile
 - WHEN the mentor confirms "Delete profile"
 - THEN the row is gone, the old URL returns 404, `mentor_profile.deleted` is recorded with no
-  profile text, and a later save creates a new id and URL
+  profile text, and a later save creates a new id and URL that awaits approval again
 
 ##### Scenario: Former mentor deletes their hidden profile
 - WHEN the owner's `mentor` role has been revoked and they confirm "Delete profile" on the owner
@@ -436,10 +514,18 @@ daily cleanup once the owner holds no `mentor` role and the profile has not chan
 - THEN the row is gone without waiting for cleanup, and `mentor_profile.deleted` is recorded
 
 ##### Scenario: Cleanup after leaving the role
-- WHEN `auth:cleanup` runs over profiles of (a) a current mentor untouched for 200 days, (b) a
-  former mentor updated 91 days ago, (c) a former mentor updated exactly 90 days ago, and (d) a
-  former mentor updated 89 days ago
-- THEN only (b) is deleted; a second run changes nothing; output contains counts only
+- WHEN `auth:cleanup` runs over profiles of (a) a current mentor untouched for 200 days; former
+  mentors whose role loss was stamped (b) 91, (c) exactly 90 and (d) 89 days ago; (e) a former
+  mentor not yet stamped, last edited 300 days ago; and (f) a stamped profile whose owner was
+  re-granted `mentor`
+- THEN only (b) is deleted; (e) is stamped with the run time and kept; (f)'s stamp is cleared; a
+  second run changes nothing; output contains counts only
+
+##### Scenario: Mistaken revoke undone
+- WHEN a mentor whose profile was last edited a year ago is revoked, cleanup runs, and the role is
+  re-granted 30 days later
+- THEN the profile was never deleted, is public again on the next request, and the next cleanup
+  clears its stamp
 
 ##### Scenario: User deletion
 - WHEN the owner's `User` row is deleted (#32)
@@ -451,12 +537,16 @@ daily cleanup once the owner holds no `mentor` role and the profile has not chan
 |---|---|
 | Mentor deletes in one tab while editing in another, then saves | The save creates a new profile with a new id and URL. The old link stays 404. This is intended: deletion kills the address. |
 | Save races with the CLI revoking `mentor` | Both lock the User row. If the save commits first, the page is hidden on the next request. If the revoke commits first, the save still lands, because the guard ran before the revoke, and the page stays hidden. No page is public without the role. |
-| Mentor re-granted after revoke | If cleanup has not deleted it (last edit within 90 days), the profile reappears unchanged and still published. Otherwise it is gone, possibly the day after the revoke, and they create a new one (accepted cost of Q7). |
+| Mentor re-granted after revoke | Within 90 days of the revoke the profile reappears unchanged, still published and approved, and the next cleanup clears the stamp. After that it is gone, and a new profile needs approval again. |
+| Founder approves while the mentor saves | Both lock the owner's User row. If the save commits first, `updatedAt` changes and approval fails with `profile_changed`. If the approval commits first, the save is a normal post-approval edit and goes live immediately. The founder never approves content they have not seen. |
+| Mentor unpublishes while awaiting approval | No longer pending; `approve` exits 1 `not_awaiting_approval`. Re-publishing puts it back in the queue. |
+| Founder does not approve (content unsuitable) | No reject command. The founder tells the mentor directly; the mentor edits (new version) or the founder revokes `mentor` (R18 log). An unapproved profile is never public. |
+| Approval for a profile whose owner lost `mentor` | Allowed (it approves content); the page stays hidden until the role is back. |
 | Former mentor wants their data gone now | The owner preview offers "Delete profile" (`account.self`); no wait for cleanup. |
 | GitHub login renamed after the suggestion was saved | The saved link is the mentor's own data and is not rewritten. A new suggestion appears only when no profile exists. |
 | `githubLogin` missing (identity row without a login) | No suggestion; the field is empty. |
 | Description with an email or phone number | Allowed. It is the mentor's chosen public text, under the consent note. |
-| Phishing or abusive link or text | No automated check (Q6). The founders revoke `mentor` with the CLI and log it (R18). The page hides on the next request. |
+| Phishing or abusive link or text | Caught at first approval (Q6). After approval, edits are not reviewed: the founders revoke `mentor` with the CLI and log it (R18), and the page hides on the next request. |
 | Very long words or RTL/emoji in the name | Length limits apply; CSS `break-words` keeps the layout. No other normalization. |
 | A crafted request with more than four tags or duplicates | Deduplicated, then validated: 1–4 distinct known tags or `validation_error`. |
 | Database down | `/mentor`, `/mentor/profile` and `/mentors/*` fail closed (500). The site header degrades as in E01. Actions return `internal_error` and nothing is partially written. |
@@ -480,12 +570,19 @@ daily cleanup once the owner holds no `mentor` role and the profile has not chan
 - **Personal data published on the open web:** mitigated by mentor-typed fields only, an explicit
   consent note, unpublish/delete, `noindex`, and bounded retention (Q7). Accepted: copies made
   outside DevMentor cannot be recalled.
-- **No moderation (Q6):** a bad page stays up until a founder notices it. With batches of 20
-  hand-picked people this is accepted for 1.0. R18's "more than one manual action a day for a week"
-  trigger applies to takedowns too.
+- **Approval latency vs the publish-by clock (Q6, lesson `deadline-clock-needs-live-capability`):**
+  S01's 14-day publish-by window starts at acceptance, and an unapproved profile cannot become
+  bookable in E02-S03. Slow approval would make D18 measure founder latency, not A03. Mitigation is
+  operational: run `pending` at least daily during a batch (it prints each profile's publish time,
+  so its age is visible). E02-S03 should count a mentor as "published" from the later of
+  approval and slot publication, and the founders read D18 knowing approval dates (`approved`
+  audit).
+- **Edits after approval are not reviewed (Q6):** a mentor can change an approved page to
+  something unsuitable. Accepted per the product owner; takedown is the role revoke. R18's "more
+  than one manual action a day for a week" trigger applies to approvals and takedowns.
 - **Account name vs. display name:** the header still shows E01's `User.name`, while the page
   shows `displayName`. The two may differ, and that is intended.
-- Product direction calls (Q1, Q6, Q7) are flagged ⚠. No repository rule is violated: E01 primitives
+- Q1, Q6 and Q7 were decided by the product owner. No repository rule is violated: E01 primitives
   only, no new dependency, no new env var, the frontend uses Tailwind utilities only.
 
 ## 📝 Decisions in play
@@ -498,10 +595,11 @@ daily cleanup once the owner holds no `mentor` role and the profile has not chan
   share link (E03-S01) build on, without listing or slugs.
 - **R07/D08, D30**: respected. Only `mentor` holders, all GitHub-verified, can publish.
 - **R17/D18**: unchanged. This story is half of S01's release gate (Q9).
-- **R18/D19**: operator takedown is a manual CLI action logged in the shared note (Q6).
+- **R18/D19**: first-publication approval is an operator CLI action recorded in the audit log;
+  takedown is a manual CLI action logged in the shared note (Q6).
 - **D26** (third-party code) does not apply: no session content here.
-- Nothing is superseded. Approver for every default above: the product owner (lesson
-  `product-owner-approves-decisions`).
+- Nothing is superseded. Approver: the product owner, who decided Q1, Q6 and Q7 on 2026-12-01 and
+  approves the remaining defaults (lesson `product-owner-approves-decisions`).
 
 ## 📝 Migration & Backward Compatibility
 
@@ -512,78 +610,96 @@ daily cleanup once the owner holds no `mentor` role and the profile has not chan
   disappear and return; E01 data survives. Once profiles exist, the rollback is a forward
   corrective migration, because a down migration would erase mentors' pages.
 - `auth:cleanup` keeps its arguments, exit codes, batch limits and output contract; it reports
-  one more count. `BACKWARD_COMPATIBILITY.md` §2 gains `/mentor/profile` and `/mentors/[profileId]`;
-  §3 gains `mentor_profile`.
+  three more counts (stamped, cleared, deleted). `BACKWARD_COMPATIBILITY.md` §2 gains
+  `/mentor/profile` and `/mentors/[profileId]`; §3 gains `mentor_profile`; §5 gains
+  `npm run mentor:profile` (`pending`, `approve --id --version`).
 
 ## 📋 Phasing
 
 Starts after E01 Phase 4 is merged. **One implementation PR** with two committed checkpoints and
 one journal `.ai/runs/<start-date>-mentor-profile-impl.md`.
 
-1. **Phase 1 – Mentor edits and publishes.** Entity, service, policy, editor, `/mentor` card.
-   Leaves the app working: profiles can be saved, but no public page exists yet (the card's
-   "View page" link is added in Phase 2).
-2. **Phase 2 – Public page and retention.** `/mentors/[profileId]`, owner preview, cleanup rule,
-   docs, archive. Closes #16.
+1. **Phase 1 – Mentor edits and publishes; founder approves.** Entity, service, policy, editor,
+   `/mentor` card, approval CLI. Leaves the app working: profiles can be saved and approved, but no
+   public page exists yet (the card's "View page" link is added in Phase 2).
+2. **Phase 2 – Public page and retention.** `/mentors/[profileId]`, owner and operator previews,
+   cleanup rule, docs, archive. Closes #16.
 
 ## 📋 Implementation Plan
 
-### Phase 1 – Mentor edits and publishes
+### Phase 1 – Mentor edits and publishes; founder approves
 1. **Entity + migration.** `MentorProfile` and `StackTag` (registered in `entities/index.ts`),
    `npm run db:migration:create -- --name mentor-profile`, reviewed SQL (checks, unique `user`,
-   cascade FK, `updated_at` index), snapshot. Unit tests for the entity definition. Integration:
+   cascade FK, nullable `approved_at` and `mentor_role_lost_at`), snapshot. Unit tests for the entity definition. Integration:
    migrate/down/migrate with E01 applied; direct inserts violating each check (tag `golang`,
    five tags, empty array, `http://` link, 1,001-character description) are rejected.
 2. **Input schema, tags, policy, audit.** `profile-input.ts` with every rule and message from the
-   table, `stack-tags.ts`, `policies/mentor-profile.ts`, three `AuditAction`s with retention
+   table, `stack-tags.ts`, `policies/mentor-profile.ts`, `mentor.profile.review` → operator, four
+   `AuditAction`s with retention
    (typecheck forces them). Unit tests: each valid and invalid case in the Delta (empty, `http:`,
    `javascript:`, userinfo, IP literal, 2,049 characters; tag dedupe, order, unknown, zero, five;
-   name and description limits, control characters, `\r\n`); policy allows public and owner,
-   denies others.
+   name and description limits, control characters, `\r\n`); policy allows public, owner, and
+   operator only for awaiting approval; denies others; mentor and mentee lack `mentor.profile.review`.
 3. **`MentorProfileService`** registered `.scoped()` in `Cradle`: `getOwn` (with suggestion),
-   `save`, `unpublish`, `delete`, `isPublic`. Unit tests with `fixedClock` and a recording EM:
-   User lock before profile access, `publishedAt` set only on the null → set transition, audit
-   only on transitions, idempotent unpublish/delete, audit `data` free of profile text.
+   `save`, `unpublish`, `delete`, `listPending`, `approve`, `isPublic`. Unit tests with `fixedClock`
+   and a recording EM: User lock before profile access, `publishedAt` set only on the null → set
+   transition, `approvedAt` kept across edits/unpublish/re-publish, `mentorRoleLostAt` cleared by
+   save, audit only on transitions, idempotent unpublish/delete, audit `data` free of profile text;
+   `approve` for unknown id, `not_awaiting_approval` (unpublished, already approved),
+   `profile_changed`, success.
    Integration (real PostgreSQL, black-box, as in E01/S01): two concurrent first saves give one
    row and one `published` event. Mechanism, as in E01/S01: the test holds `SELECT … FOR UPDATE` on
    the mentor's `user` row from its own `pg` connection, submits the form from two tabs of the same
    agent-browser session, then releases the lock; an audit failure (SQL fixture rejecting the
-   `mentor_profile.published` insert) rolls back the profile write.
-4. **Editor and `/mentor` card.** `/mentor/profile` page, actions and `_components/`; `/mentor`
+   `mentor_profile.published` insert) rolls back the profile write; an approval racing a save (lock held on the User row) ends in
+   `profile_changed` or a post-approval edit, never an approval of unseen content.
+4. **Approval CLI.** `src/cli/mentor-profile.ts` and the `mentor:profile` script, on E01's
+   `user:role` pattern. Unit tests: argument parsing (missing/invalid `--id`, `--version`, unknown
+   subcommand), `pending` output including the empty case, exit codes, `closeOrm()` on success and
+   failure. Integration: `pending` → `approve` against the ephemeral database; the stale-version
+   exit 1.
+5. **Editor and `/mentor` card.** `/mentor/profile` page, actions and `_components/`; `/mentor`
    card states (keeping S01's publish-by line if present). Unit tests (jsdom): prefill from
    `User.name` and the GitHub suggestion only without a profile, field errors with values kept,
    the AC2 empty-link error, the consent note, the delete confirmation, the card states. E2E
    `mentor-profile.e2e.ts`: a mentor (fake GitHub + CLI grant) saves a profile and sees
-   "Published"; an empty link shows the field error and the `mentor_profile` table stays empty;
+   "Submitted" and the awaiting card; after `approve`, the card says public; an empty link shows the field error and the `mentor_profile` table stays empty;
    a mentee gets 403 on `/mentor/profile`. `pageErrors()` empty.
 
 ### Phase 2 – Public page and retention
-5. **`/mentors/[profileId]` + `findPublic`.** Public `definePage`, `connection()`,
+6. **`/mentors/[profileId]` + `findPublic`.** Public `definePage`, `connection()`,
    `generateMetadata` (absolute title, noindex). Unit tests: each visibility state (public,
-   unpublished, hidden after revoke, unknown, malformed → `notFound()`), owner preview banner and
-   reason, plain-text rendering (a description containing `<script>` and a URL renders as text, no
+   awaiting approval, unpublished, hidden after revoke, unknown, malformed → `notFound()`), owner
+   preview banner and reason, operator preview with the approve command and current version (and
+   404 for an operator on unpublished or hidden profiles), plain-text rendering (a description containing `<script>` and a URL renders as text, no
    anchor), link `rel`/`target` and punycode link text, robots metadata, and `generateMetadata` giving
    no display name for hidden or unknown ids. AC3 check, used in unit and E2E tests: with a fixture
    description free of these words, the page text outside the description element does not match
    `/rating|review|stars?|★|score|\d+ sessions?/i`, and every rendered tag label is one of the four. E2E
-   (extends step 4): the saved profile shows on its page with exactly the submitted values (AC1);
+   (extends step 5): before approval an anonymous browser gets 404 and the operator sees the
+   preview; after approval the page shows exactly the submitted values (AC1); a later edit shows
+   immediately;
    the page has no rating or review text (AC3); unpublish → 404 for an anonymous browser and a
    preview for the owner; re-save → same URL public again; CLI revoke → 404; delete → 404 and a
-   new save gets a new URL; a revoked owner deletes the profile from the owner preview. If S01 is
-   merged: accept an invitation → save → view, and `/mentor` still shows S01's publish-by line.
-6. **Cleanup rule.** `auth:cleanup` deletes former-mentor profiles older than 90 days since
-   `updatedAt`, within E01's batch limits. Unit tests at 89 and 90 days (kept) and 91 days
-   (deleted), and with a current mentor at 200 days; a re-grant committed while cleanup waits on
-   the User lock keeps the profile. Integration: run the real CLI against the ephemeral database with the three
-   Delta fixtures and run it twice; delete a `User` and observe the cascade.
-7. **Docs.** AGENTS.md "Access & entry points": mentor visibility is `MentorProfileService.isPublic`;
-   do not re-derive it. `BACKWARD_COMPATIBILITY.md` §2/§3 entries. Comment on #32: deletion lock order is invitation → User → profile (cascade), consistent with S01;
-   `mentor_profile.*` audit events keep `actorUserId` and the profile id for 365 days after deletion; the profile
-   cascades with the user; lock order User → profile; audit `subjectId` is a profile id. Comment
-   on #17 (E02-S03): the "bookable = isPublic + prices + slot" constraint and the open unpublish
-   question.
-8. **Archive the Delta** into `.ai/specs/capabilities/mentor-profile.md`, move this spec to
+   new save gets a new URL that awaits approval; a revoked owner deletes the profile from the owner preview. If S01 is
+   merged: accept an invitation → save → approve → view, and `/mentor` still shows S01's publish-by line.
+7. **Cleanup rule.** `auth:cleanup` stamps, clears and deletes as in Data Model, within E01's batch
+   limits. Unit tests: stamp only when the role is missing and the stamp is null; clear on re-grant;
+   delete at 91 days after the stamp, keep at 89 and exactly 90; a current mentor untouched for
+   200 days is never stamped; a re-grant committed while cleanup waits on the User lock keeps the
+   profile. Integration: run the real CLI against the ephemeral database with the Delta fixtures
+   (a)–(f) and the mistaken-revoke scenario (back-dating `mentor_role_lost_at`), run it twice;
+   delete a `User` and observe the cascade.
+8. **Docs.** AGENTS.md "Access & entry points": mentor visibility is `MentorProfileService.isPublic`;
+   do not re-derive it; first publication needs `mentor:profile -- approve`, and founders run
+   `pending` daily during a batch. `BACKWARD_COMPATIBILITY.md` §2/§3/§5 entries. Comment on #32:
+   the profile cascades with the user; deletion lock order is invitation → User → profile
+   (cascade), consistent with S01; `mentor_profile.*` audit events keep `actorUserId` and the profile
+   id for 365 days after deletion. Comment on #17 (E02-S03): "bookable = isPublic (incl. approval)
+   + prices + slot", count "published" for D18 from the later of approval and slot publication, and
+   the open unpublish question.
+9. **Archive the Delta** into `.ai/specs/capabilities/mentor-profile.md`, move this spec to
    `implemented/`, and add lessons for any pitfalls.
 
-Every step passes `npm run lint`, `typecheck`, `build` and `test:coverage` (100 %). Steps 1 and 3–6
+Every step passes `npm run lint`, `typecheck`, `build` and `test:coverage` (100 %). Steps 1 and 3–7
 also run `npm run test:integration`.

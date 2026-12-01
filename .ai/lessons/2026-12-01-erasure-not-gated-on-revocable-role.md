@@ -14,3 +14,8 @@ profile but could not delete it, so their personal data waited up to 90 days for
 - State retention boundaries with one operator ("more than N days") and pin the N-day case in tests.
 
 Source: [mentor profile spec](../specs/2026-12-01-mentor-profile.md), self-review findings H1/H2.
+
+Update (2026-12-01): the product owner wanted retention counted from revocation. Without changing
+E01's `RoleService`, a daily cleanup pass stamps the role-loss time (`mentorRoleLostAt`), clears it
+on re-grant and deletes 90 days after the stamp. Default to this pattern when a grace period must
+run from a role change.
