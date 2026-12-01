@@ -4,6 +4,7 @@ Goals:
 - Write the E02-S03 (#17, epic #9) spec with om-spec-writing, on top of the E01, S01, S02 and domain-foundation specs
 - Take over the S03 handoffs: foundation Consumer contract 1 and its Q12 (price relationship), S02's `isPublic`/unpublish effects, the D18 readout and threshold, combining Q12 misses without double-counting
 - Ask the product owner the open product questions before drafting; fresh-context review; validation; local commit
+- Review against merged E01/S01/S02/domain foundation, backlog and #17; correct design findings and commit locally without pushing
 
 Spec: [2026-12-01-mentor-prices-and-slots](../specs/2026-12-01-mentor-prices-and-slots.md)
 Status: in-progress
@@ -20,3 +21,9 @@ Status: in-progress
 - Covers: the product owner accepted the re-invitation edge case as rare (recorded as Q10: only the latest accepted invitation is stamped). Branch pushed with no PR, per instruction.
 - Verified: docs-only edit; git diff --check clean.
 - Remaining: a design PR when requested; implementation after E01 Phase 4, S01, S02 and the domain foundation.
+
+## 2026-12-01 — Cross-spec review and local corrections
+- Covers: review against merged design PRs #30/#34/#35/#36 (local parity checked), backlog and live #17/#18/#20; severity-ranked report, corrected spec and backlog handoff, and indexed capacity/time-oracle lesson. Original NO-GO; revised GO for design after independent re-review.
+- Decisions/pitfalls: preserve Q1–Q10, Q12 UTC-date precedence and sticky evidence; account for latest-batch unused capacity outside N, fix grid/DST/deletion/settings criteria, extract locks before writers and release all evidence hooks together. #18/#20 remain separate; no application code changed.
+- Verified: lint, typecheck, test:coverage (154 tests, 100% all metrics), build in default and NODE_ENV=test; five Warsaw Intl oracles and both 25-minute DST ranges; git diff --check. Integration not run for this docs-only change. Sandbox wrapper failed before execution; approved commands ran successfully in /workspace.
+- Remaining: upstream implementations and S03 implementation/production verification. Review task complete; this design journal remains in-progress until delivery. Local commit only; no push or tracker mutation.

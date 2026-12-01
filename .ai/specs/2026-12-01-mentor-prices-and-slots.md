@@ -1,6 +1,6 @@
 # Mentor prices and 25/50-minute slots (E02-S03)
 
-Status: draft (2026-12-01): product owner answered the gate questions Q1–Q9 and, after the review, Q10 (all recommended options); fresh-context review findings (3 High, 5 Medium, 4 Low) applied; design-only; implementation blocked on E01 Phase 4, S01, S02 and both domain-foundation phases (see Dependencies)
+Status: reviewed draft (2026-12-01): product owner answered Q1–Q10; cross-spec review corrections applied (see `.ai/analysis/2026-12-01-mentor-prices-and-slots-review.md`); design-only; implementation blocked on E01 Phase 4, S01, S02 and both domain-foundation phases (see Dependencies)
 Issues: #17 (E02-S03), epic #9 (E02)
 Source: `.ai/specs/product-brief.md` (R01, R03, R08/D09, R13/D21, R14/D22, R17/D18 + D31, R21/D28), `.ai/specs/backlog.md`
 Extends: `.ai/specs/2026-12-01-domain-foundation.md` (Consumer contract 1, `Money`, pricing rules)
@@ -16,15 +16,21 @@ of a batch's first 20 publishing a bookable session within two weeks pauses invi
 "published" does not exist yet. **Proposed (future behavior):**
 - On `/mentor/offer` a mentor sets a 25-minute and a 50-minute price inside the operator's
   current bounds, and publishes one-off slots. Each slot is fixed at 25 or 50 minutes and entered
-  in Warsaw time.
+  in Warsaw time. The horizon is today + 56 Warsaw calendar dates, inclusive, rather than
+  an elapsed 56 × 24-hour interval.
 - The public page `/mentors/<id>` shows the prices and every slot that starts at least two hours
   from now.
-- The first moment a mentor becomes **bookable** (public profile, both prices, one offerable slot)
-  is stamped once on their invitation. `/backend/invitations` turns that stamp into a D18 outcome
+- The first supported write observing a mentor **bookable** (public profile, both prices, one
+  offerable slot) stamps that instant once on their invitation. `/backend/invitations` turns that stamp into a D18 outcome
   for each invitation and an advisory verdict for each batch, folding in S02's Q12 misses without
   counting anyone twice.
 
 Booking, payment and the price snapshot stay in E03-S02 (#20). Connect stays in E02-S04 (#18).
+Here "bookable" is the D18 offer-readiness predicate approved in Q6, not a claim that Checkout
+exists. #17 AC4 is split: this story proves publication/filter timing; #20 proves refusal at
+booking time. Record that handoff rather than claiming all of #17 is closed prematurely.
+Do not add Stripe fields, Checkout, reservations, payment states or booked-slot protections in
+this implementation; #20 owns those protections before enabling booking.
 
 ## 📝 Resolved product decisions (product owner, 2026-12-01)
 
@@ -34,11 +40,11 @@ Booking, payment and the price snapshot stay in E03-S02 (#20). Connect stays in 
 | Q2 | How does a slot relate to 25/50 minutes (AC3)? | **The mentor fixes 25 or 50 minutes per slot.** The price follows from the duration, and no mentor time is held and then wasted. |
 | Q3 | How are slots created? | **One-off slots only**: date, start time, duration. No recurrence rules. |
 | Q4 | Time zone | **Europe/Warsaw.** Times are entered and shown in Warsaw time, always labelled "(Warsaw time)", and stored as UTC instants. |
-| Q5 | Slot limits | Starts fall on a **15-minute grid**. A slot is published only if it starts **≥ 2 hours** and **≤ 8 weeks (56 days)** from now. A mentor's slots **may not overlap** (end = next start is allowed). At most **40 open future slots** per mentor. |
+| Q5 | Slot limits | Starts fall on a **15-minute grid**. A slot is published only if it starts **≥ 2 elapsed hours** from now and on a Warsaw date **≤ today + 56 calendar days**, inclusive (as recorded in the original journal). A mentor's slots **may not overlap** (end = next start is allowed by the overlap predicate; both starts must still satisfy the grid). At most **40 open future slots** per mentor. |
 | Q6 | What makes a mentor bookable? | **`isPublic` profile (S02) + both prices saved + ≥ 1 slot starting ≥ 2 hours from now.** Connect is not required here. R05 needs it only before the first payout, and E02-S04 may add a gate (see Risks). |
 | Q7 | Before approval; after unpublish or role loss | **Prepare early, hide on unpublish.** Prices and slots can be set once a profile row exists, including while it awaits approval. Unpublishing, losing the role or awaiting approval hides them but keeps them, and future slots reappear on re-publish. They are deleted with the profile. |
 | Q8 | A rule between the 25- and 50-minute price? | **None.** Each price is checked only against its own bounds (D09: the mentor has full control; this closes domain-foundation Q12's handoff). |
-| Q9 | D18 evidence and readout | **Sticky stamp, advisory verdict.** "Published" = the first time the mentor was bookable, recorded once and never undone. Each non-revoked invitation gets exactly one outcome, and the batch verdict (threshold 5) is advisory, as S01's Q4a decided. |
+| Q9 | D18 evidence and readout | **Sticky stamp, advisory verdict.** "Published" = first bookable observation by a supported write, recorded once and never undone (normally the first bookable moment; accepted role-regrant exception below). Each non-revoked invitation gets exactly one outcome, and the batch verdict (threshold 5) is advisory, as S01's Q4a decided. |
 | Q10 | Re-invited mentor whose earlier batch window is still running (raised by the review) | **Accepted as rare.** Only the latest accepted invitation is stamped, so the earlier batch records "Not published" (see Edge Cases). No multi-invitation stamping. |
 
 ## 📝 Dependencies
@@ -89,7 +95,8 @@ Booking, payment and the price snapshot stay in E03-S02 (#20). Connect stays in 
 
 ## 📝 Prior spec drift
 
-- E01, S01, S02 and the domain foundation are **specified, not implemented**. The code has only
+- E01, S01, S02 and the domain foundation are **merged design specs, not implemented** (PRs
+  #30, #34, #35 and #36 respectively; checked against merge commit `0ad8cfb`). The code has only
   the monorepo foundation (`packages/app/src/server/{container,health}.ts`, an empty entity
   registry). This spec designs against those specs. If they ship differently (method names,
   Cradle keys, the S02 approval lock helper), the implementation follows the shipped code and
@@ -118,9 +125,11 @@ Booking, payment and the price snapshot stay in E03-S02 (#20). Connect stays in 
      filters with it, and #20 must call the same predicate when it books.
    - `isBookable` means S02's `isPublic` and stored prices and at least one offerable slot.
    - Time can only make a mentor *less* bookable, because slots move from offerable to past.
-     Only a write can make a mentor bookable, so the stamp needs no background job.
-4. **D18 stamp written by the write that makes the mentor bookable.** After every write that can
-   complete the predicate, the writer calls `MentorBookability.recordIfBookable(tx, userId)` in
+     The listed content/approval/acceptance writes can make a mentor bookable, so the stamp
+     needs no background job for time progression. Role re-grant is the accepted exception
+     below; the next supported write records it, rather than claiming the earlier instant.
+4. **D18 stamp written by a supported write that observes the mentor bookable.** After each
+   listed write, the writer calls `MentorBookability.recordIfBookable(tx, userId, now)` in
    the same transaction. Those writes are a price save, a slot publish, an S02 profile
    (re-)publish, an S02 approval, and an S01 acceptance of a re-invitation. If the mentor is now
    bookable, the call sets `firstBookableAt = now` on their **latest accepted invitation** when
@@ -195,7 +204,7 @@ flowchart LR
   e03 -.-> svc
 ```
 
-Takeaway: there is one new scoped service, and S02 and S01 call one new recorder. The time rules
+There are two new scoped registrations: the offer service and the recorder used by S02/S01. The time rules
 live in one pure module that E03 reuses. Everything goes through the existing E01, S02 and
 foundation primitives.
 
@@ -245,10 +254,12 @@ writes) and that a profile row exists (`ProfileRequiredError`, code `profile_req
 "Create your profile first."). The service keys everything by `actor.userId` and its profile;
 the client never sends a profile id.
 
-- **`getOwn(actor, now)`** returns:
+- **`getOwn(actor, now)`** returns (no profile → `profileRequired`, without a settings read):
   - profile status (S02) and prices as `Money`;
-  - the current `OperatorSettings` (for the range hints);
-  - `outsideBounds` per duration, from `!isPriceWithinBounds` (foundation Q5);
+  - the current `OperatorSettings` (for the range hints), or `settingsUnavailable: true` only
+    for `SettingsMissingError`; other errors propagate through the normal error boundary;
+  - `outsideBounds` per duration, from `!isPriceWithinBounds` (foundation Q5), or unknown
+    when settings are unavailable (no invented bounds or fee);
   - future slots, ascending, with `offerable`;
   - `bookable` and the reason it is not, the first that applies: *profile not public*, *no
     prices*, *no open time at least 2 hours ahead*.
@@ -263,6 +274,10 @@ the client never sends a profile id.
 
   A no-op save still validates. Domain errors map to `ActionResult` field errors
   (`price25`/`price50`).
+  A bounds change committed after this settings read may precede the price-save commit;
+  the save uses its observed bounds (foundation contract 1), then Q5 applies to the stored
+  prices. A deterministic integration test pauses after the old-bounds read, commits new
+  bounds in another transaction, resumes the save and asserts this result.
 - **`publishSlot(actor, { date, time, duration })`:**
   1. Parse the input with zod. Convert date and time with
      `zonedLocalToInstant(…, PLATFORM_TIME_ZONE)` and check the 15-minute grid (no clock needed).
@@ -273,7 +288,10 @@ the client never sends a profile id.
      `slot_limit`.
   4. Check overlaps against all of the mentor's slots that end after `now`:
      `existing.start < new.end AND existing.end > new.start`. If one overlaps, refuse with
-     `slot_overlap`, naming that slot's Warsaw time.
+     `slot_overlap`, naming that slot's Warsaw time (earliest start, then id, if several).
+     Compare UTC instants with half-open intervals `[start, end)`; `end = start + duration ×
+     60,000 ms` is elapsed time even across DST or Warsaw midnight. Every future slot counts
+     for overlap/cap, including slots hidden because prices or approval are missing.
   5. Insert the slot, then call `recordIfBookable(tx, userId, now)`.
 - **`deleteSlot(actor, slotId)`:** lock, take `now`, then delete the slot only if it belongs to the actor's
   profile and starts in the future. An unknown slot, someone else's slot or a past slot all give
@@ -321,7 +339,13 @@ the client never sends a profile id.
   **Not hooked:** E01 role re-grant. `RoleService` stays free of mentor knowledge (S02 Q14). The
   mentor's next write stamps instead (Edge Cases).
 
-### D18 outcome (`app/src/domain/d18-outcome.ts`, pure; inputs: S01 status, `acceptedAt`, `publishWindowStartedAt`, `firstBookableAt`, `now`)
+### D18 outcome (`app/src/domain/d18-outcome.ts`, pure)
+
+Inputs are `revokedAt`, `acceptedAt`, `publishWindowStartedAt`, `firstBookableAt`, `expiresAt`,
+`createdAt`, `anonymizedAt` and one `now`. Derive pending using S01's effective validity:
+unaccepted, non-revoked, not anonymized, and `now < min(expiresAt, createdAt + 104 × 24 h)`.
+The hard PII cutoff closes a link even if cleanup has not run. Do not accept a caller's stale
+status label. Revoked invitations have no outcome and are excluded before counting.
 
 Exactly one outcome per **non-revoked** invitation, the first that applies (S01 Q2's
 denominator). D = the UTC acceptance date and W = `publishWindowStartedAt`; S02's calendar-date
@@ -336,10 +360,20 @@ rule is unchanged.
 | 5 | **Open** | otherwise: the window is running, or has not started and fewer than 14 days have passed | no |
 
 The batch verdict uses N = non-revoked invitations, P = published in time, U = undecided
-(open, plus pending not-accepted), and the threshold `D18_THRESHOLD = 5` (D18):
+(open, plus pending not-accepted), and the threshold `D18_THRESHOLD = 5` (D18). The batch
+summary also takes `isLatestBatch`: S01 only allows creation into the latest batch. Let C be
+`20 - N` for that batch, otherwise 0. C is remaining invitation capacity, **not** another
+outcome or part of N. This is a current advisory assessment: a later reissue or explicit
+revocation/replacement can reopen it; "final" above means resolved under current link/window
+evidence, not immune to an operator action.
 - **Met:** P ≥ 5.
-- **Missed:** P + U < 5.
+- **Missed:** P + U + C < 5.
 - **Open:** otherwise.
+
+Thus an empty latest batch and one with four pending invitations are Open; a closed earlier
+batch with four possible successes is Missed. No new batch-finalization state is introduced.
+Read latest-batch identity and aggregates in one database statement/snapshot, with one `now`,
+so concurrent `startBatch` cannot mix old capacity with new batch membership.
 
 The verdict is advisory (S01 Q4a). Nothing blocks a new batch.
 
@@ -428,9 +462,12 @@ closed (foundation) and logs nothing that identifies the mentor.
 
 ## 📝 UI/UX
 
-All pages are under `(frontend)` and use Tailwind utilities with E01's `ActionForm`/`Field`/
+Mentor and public pages are under `(frontend)` and use Tailwind utilities with E01's `ActionForm`/`Field`/
 `SubmitButton`/`FormMessage`. Each `<time>` carries an ISO `datetime`. Times read like "Tue 15 Dec
-2026, 18:00–18:25 (Warsaw time)".
+2026, 18:00–18:25 (Warsaw time)". When the offset changes within a slot, label both endpoints
+with date, time and numeric UTC offset; use this form also when either endpoint is ambiguous; e.g. "Sun 28 Mar 2027, 01:45 UTC+01:00–03:10
+UTC+02:00 (Warsaw time)" for 25 elapsed minutes. Ambiguous start inputs are rejected, but an end can fall in the
+repeated hour. Cross-midnight ranges include the end date. Duration is always elapsed minutes.
 
 **`/mentor` card** (replaces "Prices and slots come next"): "Prices and times" with one status line
 and a link "Set prices and times" → `/mentor/offer`.
@@ -450,12 +487,18 @@ and a link "Set prices and times" → `/mentor/offer`.
 - **Q5 notice** (`role="status"`, per out-of-bounds price): "Your 25-minute price, PLN 80, is
   outside the current range (PLN 90 – PLN 600). It stays on your page and can still be booked.
   When you next save your prices, choose one inside the range."
+  This describes the future booking contract; until #20 ships, use "It stays on your page
+  at this price. Booking opens soon." instead of "can still be booked".
+- **Settings unavailable:** show stored prices and the times editor, with "Prices cannot be
+  saved right now." Disable Save prices and omit unknown range hints, fee and outside-bounds
+  notices. Crafted saves still fail closed. Public stored-price reads never load settings.
 - **Open times:** a form with date (`type="date"`, min today and max today + 56 in Warsaw), time
   (`type="time"`, `step="900"`), duration radios "25 min" / "50 min", and the button "Publish
   time". Hint: "Times are in Warsaw time. Mentees can book a time until 2 hours before it
   starts."
   - The list shows future slots, grouped by Warsaw date, each with duration, price (when set) and
-    "Delete". Slots under 2 hours away show "Closed for booking", without Delete.
+    "Delete". Slots under 2 hours away show "Closed for booking" and keep Delete until their
+    start (`startsAt > now`); at/past start they are omitted. The service rechecks under lock.
   - Empty state: "No open times yet."
 - **Visibility banner** when the profile is not public: "Your prices and times are not shown yet:
   <S02 status reason>." This is Q7: prepare early.
@@ -479,9 +522,12 @@ and a link "Set prices and times" → `/mentor/offer`.
   invited)". It replaces S02's three overlapping counters.
 - The verdict reads:
   - "D18 met: P of N published within two weeks."
-  - "D18 missed: at most X of N can still publish in time (threshold 5). D18: pause further
+  - "D18 missed: at most X possible successes in this batch (threshold 5), including C unused
+    places. D18: pause further
     invitations and interview decliners before more mentor-side stories."
-  - "D18 open: P published, U undecided."
+  - "D18 open: P published, U undecided, C invitation places still available."
+  Here X = P + U + C; P includes successes already achieved, U current invitees who can still
+  succeed and C unused places. C is a separate capacity hint and never changes outcome totals.
 - S01's denominator labels stay unchanged.
 
 **S02 copy changed:**
@@ -531,23 +577,32 @@ of their slots, or would exceed 40 open future slots. A mentor SHALL be able to 
 future slot.
 
 ##### Scenario: Publish a slot
-- WHEN a mentor publishes 2026-12-15, 18:00, 50 minutes
+- WHEN the fixed clock is 2026-12-01 12:00Z and a mentor publishes 2026-12-15, 18:00, 50 minutes
 - THEN a slot is stored at 17:00Z with duration 50, and `/mentor/offer` lists "Tue 15 Dec 2026,
   18:00–18:50 (Warsaw time)"
 
 ##### Scenario: Overlap
 - WHEN that slot exists and the mentor publishes 18:30 the same day, 25 minutes
-- THEN it fails with `slot_overlap` naming 18:00–18:50; publishing 18:50 succeeds
+- THEN it fails with `slot_overlap` naming 18:00–18:50; publishing 19:00 succeeds, while 18:50
+  fails the quarter-hour grid. Pure overlap tests separately prove end = next start is allowed;
+  two 25/50-minute slots with grid-valid starts cannot touch exactly
 
 ##### Scenario: Too soon, too far, off-grid, cap
-- WHEN the mentor publishes a time 1 h 45 min ahead, on the Warsaw date today + 57, at 18:10
+- WHEN the fixed clock is 2026-12-01 12:00Z and the mentor publishes a time 1 h 45 min ahead, on the Warsaw date today + 57, at 18:10
   (crafted request), or a 41st open future slot
 - THEN each fails with its message and stores nothing; exactly 2 h ahead, and 23:45 on the Warsaw
   date today + 56, succeed
 
 ##### Scenario: DST change
-- WHEN the mentor publishes 2027-03-28 02:30 or 2027-10-31 02:30
+- WHEN the fixed clock is 2027-03-01 12:00Z for 2027-03-28 02:30, or 2027-10-01 12:00Z
+  for 2027-10-31 02:30, and the mentor publishes that Warsaw time
 - THEN the first fails as nonexistent and the second as ambiguous
+- WHEN they publish 2027-03-28 01:45 for 25 minutes (March clock above)
+- THEN start is 00:45Z and end is 01:10Z (03:10 Warsaw, UTC+02:00); overlap and lead-time
+  checks use UTC instants, and the display distinguishes the changed offsets
+- WHEN they publish 2027-10-31 01:45 for 25 minutes (October clock above)
+- THEN start is 2027-10-30 23:45Z and end is 2027-10-31 00:10Z (02:10 UTC+02:00);
+  the end is labelled with its offset although that local hour occurs twice
 
 ##### Scenario: Concurrent publishes
 - WHEN two overlapping publishes for the same mentor run at once
@@ -587,8 +642,11 @@ awaiting approval, show them only while the profile is public, and delete them w
 
 #### ADDED Requirement: The first bookable moment is recorded once
 The system SHALL record on the mentor's latest accepted invitation, once, the time at which the
-mentor first became bookable: public profile, both prices, and at least one slot starting at
-least 2 hours ahead. It SHALL never clear or move that time.
+mentor is first observed bookable by a supported write hook: public profile, both prices, and
+at least one slot starting at least 2 hours ahead. Normally this is the first bookable moment;
+for the accepted role-regrant exception it is the next supported write, never backdated.
+It SHALL never clear or move that time. These scenarios require the latest invitation's
+publish window to exist; CLI-granted mentors with no invitation receive no stamp.
 
 ##### Scenario: Slot completes the offer
 - WHEN an approved mentor with prices publishes their first offerable slot at time T
@@ -620,7 +678,8 @@ of acceptance), published in time, not published, or open. For each batch it SHA
 outcome counts, which sum to the non-revoked total, and an advisory D18 verdict with threshold 5.
 
 ##### Scenario: Ask and deadline
-- WHEN an invitee accepts on UTC date D and a founder approves their profile on UTC date A > D
+- WHEN an invitee accepts on UTC date D and a founder approves their profile on UTC date
+  D < A < D + 14, with no prices or slots yet
 - THEN the invite page and button asked them to publish within 14 days of profile approval with no
   date; until A, `/mentor` says the window starts at approval and `/backend/invitations` shows
   "Window not started: accepted N days ago" with outcome Open; from A, both show "by A + 14 days (UTC)"
@@ -635,7 +694,8 @@ outcome counts, which sum to the non-revoked total, and an advisory D18 verdict 
   acceptance, the invitation is also stamped published at D
 
 ##### Scenario: Published in time
-- WHEN a mentor with window start W becomes bookable at W + 13 days 23 h
+- WHEN a mentor with window start W whose UTC date is before D + 14 becomes bookable
+  at W + 13 days 23 h (D is their UTC acceptance date)
 - THEN their outcome is "Published in time" with that date, and `/mentor` shows "Published on
   <that date> (UTC)"; both stay so after they delete all slots
 
@@ -657,6 +717,15 @@ outcome counts, which sum to the non-revoked total, and an advisory D18 verdict 
 - THEN the summary shows "D18 met"; with 2 published in time, 3 open and the rest final, it
   shows "D18 open"; once at most 4 can still publish in time, it shows "D18 missed" with the
   pause-and-interview line, and nothing blocks a new batch
+- WHEN the latest batch is empty, or has four pending invitations and sixteen unused places
+- THEN it shows Open, with outcome counts 0 or 4 respectively; unused places are not invitations
+- WHEN a full latest batch with at most four possible successes has an expired invitation
+  revoked and later replaced
+- THEN revocation excludes that row from N and frees one place; the verdict includes that
+  capacity until replacement. Replacement enters the partition once; revoked rows remain in
+  total-issued history. An older batch has C = 0 because S01 forbids new invitations there
+- WHEN an unaccepted link reaches its 104-day hard cutoff with cleanup delayed
+- THEN it is final Not accepted even if a stale status projection said pending
 
 ##### Scenario: Approval rolls back
 - WHEN the approval transaction fails after stamping the window (audit insert rejected)
@@ -688,19 +757,19 @@ force. `withMentorLock` is behaviour-preserving, and the same tests pin it.
 | Case | Behavior |
 |---|---|
 | Stored price outside narrowed bounds (foundation Q5) | Shown and listed; editor notice; the next save needs both prices inside. |
-| Settings missing | `savePrices` fails with the generic message; the page and existing prices are unaffected. |
+| Settings missing | `savePrices` fails closed; the owner editor shows the unavailable-settings state and keeps slot operations available. Public stored prices and slots are unaffected. |
 | Profile unpublished, awaiting approval, or role revoked | Page 404 (S02); editor works for prepare (role revoked: the editor is 403 by guard, data is kept and deleted with the profile by S02 cleanup). |
 | Role re-granted (E01 CLI) to a mentor whose public profile, prices and slot already exist | Bookable again immediately, but **no stamp** until their next price save, slot publish or profile save (RoleService is not hooked, S02 Q14). Only affects re-grants, not first-time invitees, whose role comes from acceptance. Accepted. |
 | Slot passes the 2-hour mark | Disappears from the page at request time; no write. If it was the last one, the mentor is no longer bookable; the stamp stays (Q9). |
 | Publish exactly at the boundary (now + 2 h) | Accepted, then instantly "Closed for booking". It still stamps if it completes the predicate at that instant: `isBookable` is evaluated with the same `now`. Acceptable: R14's boundary is inclusive. |
 | DST: 2027-03-28 02:00–02:59 / 2027-10-31 02:00–02:59 Warsaw | Nonexistent / ambiguous, refused with their messages; slots spanning the change are fine (instants are UTC; durations are elapsed minutes). |
-| Server or browser in another time zone | Conversion and display always pass `Europe/Warsaw` to `Intl`; tests run under `TZ=UTC` and `TZ=America/New_York` (`vi.stubEnv` cannot change TZ after start, so the zoned-time tests set it through a second Vitest project or by injecting the formatter; implementation records which). |
+| Server or browser in another time zone | Conversion and display always pass `Europe/Warsaw` to `Intl`; tests run under `TZ=UTC` and `TZ=America/New_York` (launch separate test processes with each TZ set before Node starts; changing or injecting a formatter alone does not establish host-zone independence). |
 | Node built without full ICU | `zonedLocalToInstant` would mis-resolve zones. Official Node builds ship full ICU; a unit test asserts a known Warsaw offset so a small-ICU runtime fails CI instead of production. |
 | Two tabs publish overlapping slots | Serialized by `withMentorLock`; second gets `slot_overlap` (deterministic e2e with a held User lock, per the race-test lesson). |
 | Mentor deletes a slot while a mentee views the page | The page is a snapshot; E03-S02 re-checks the slot under lock when booking. |
 | Approval when prices exist but every slot is past | Not bookable; no stamp. The mentor's next offerable slot stamps (if before the deadline it counts in time). |
 | Invitation anonymized (user deleted, #32) | `firstBookableAt` kept like `acceptedAt`; outcome stays computable; batch counts never change after the fact. |
-| Re-invited mentor (role revoked, then a new invitation accepted in a later batch) while the earlier batch's window is still running | Only the latest accepted invitation is stamped (S02's rule). The earlier batch therefore records "Not published", even if the mentor publishes inside that earlier window. Accepted as rare by the product owner (Q10): S01 refuses invitations to current mentors (`already_mentor`), so this needs a revoke and a re-invitation within two weeks, and the earlier batch's founders see the revoke on the row. Unit-tested. |
+| Re-invited mentor (role revoked, then a new invitation accepted in a later batch) while the earlier window is running | Only the latest accepted invitation is stamped. An unstamped earlier invitation stays Open until its deadline, then Not published (or Q12 miss if applicable), even if publication was inside its earlier window. Already stamped earlier invitations keep their success. Accepted by Q10: S01 refuses current mentors (`already_mentor`), so this requires a role revoke and re-invitation. Role revocation is separate audit history, not `invitation.revokedAt`: S01 forbids revoking accepted invitations. Unit-tested. |
 | CLI-granted mentor with no invitation | Prices/slots work; nothing is stamped; not in any batch (S01 grilling Q6). |
 | `withMentorLock` retries exhausted | `busy` field-less failure; nothing written; retry. |
 | 40-slot cap reached with slots inside the 2-hour window | Those still count as open future slots until they start; the mentor waits or deletes one. |
@@ -771,10 +840,13 @@ spec Deltas are MODIFIED above.
 
 1. **Phase 1 – Prices** (after all dependencies): a mentor saves prices, and the page shows them.
 2. **Phase 2 – Slots**: zoned time, slots, the two-hour filter, cleanup.
-3. **Phase 3 – Bookable and D18**: lock extraction, stamp hooks, outcomes and verdict, docs, archive.
+3. **Phase 3 – Bookable and D18**: stamp hooks, outcomes and verdict, docs, archive.
 
-Each phase leaves the app working and ships as part of one implementation PR (Q1). Phases may be
-separate PRs if review size requires it. Every phase runs lint, typecheck, build, 100% unit
+Phases are internal checkpoints in one implementation PR and one release (Q1); prices/slots
+must not be used in production before all recorder hooks are active. No separate phase release
+is permitted: it would lose first-publication evidence. Checkpoint service signatures are
+extended to their final form in Phase 3; recorder injection/calls are added there, not replaced
+with production no-ops. Every phase runs lint, typecheck, build, 100% unit
 coverage and `test:integration` (UI and database changes).
 
 ## 📋 Implementation Plan
@@ -782,6 +854,11 @@ coverage and `test:integration` (UI and database changes).
 ### Phase 1 – Prices
 **Exit:** AC1/AC2 pass end-to-end. With prices and no slots, the page shows the prices and "No
 open times right now".
+
+0. Before any offer writer, extract `withMentorLock` from S02 `approve`, with retry and error
+   mapping characterized on unchanged S02 behavior. Run S02 race tests unchanged. S02 `save`
+   joins this wrapper in Phase 3. Phase 1/2 offer writers use it immediately; the recorder
+   injection/calls are added in Phase 3 before any production use.
 
 1. `db`: `MentorPricing` entity + checks, registered; migration `mentor-pricing` + snapshot. Unit
    metadata tests; on a throwaway database, run `migrate` → `migrate:down` → `migrate` and
@@ -792,18 +869,25 @@ open times right now".
    - inclusive edges ± PLN 1 for both durations, with both errors collected;
    - non-whole input, a missing profile, a lost role (no writes) and `settings_missing`;
    - the settings read happens after the lock, on the transactional EM;
-   - the Q5 `outsideBounds` flags.
+   - the Q5 `outsideBounds` flags; missing settings leave flags unknown and omit fee/range hints.
 3. `/mentor/offer` (prices section), the `/mentor` card, and the public page Sessions block
    (prices only). Add `savePricesAction`. Write `*.test.tsx` for each state (no profile, awaiting,
    notice, errors kept on failure). E2E `tests/mentor-offer.e2e.ts`:
    - a mentor saves 90/1,200 and the page shows them;
    - 601 is refused with the range;
+   - in an isolated database, hold the existing pricing row with `pg` FOR UPDATE, submit a
+     price save, and wait (bounded `pg_stat_activity`/`pg_locks`) for its upsert to block after
+     the settings read. Commit narrower bounds via the settings CLI on another connection,
+     release pricing in `finally`, and assert the old-bounds save succeeds. No test route or
+     service import into the black-box e2e package;
    - in an isolated database (foundation e2e pattern), bounds narrowed through `operator:settings`
      leave the stored price shown with the notice;
    - `pageErrors()` is empty on every page.
 
 ### Phase 2 – Slots
-**Exit:** AC3/AC4 pass. Slots are published, listed, deleted and filtered at two hours.
+**Exit:** #17 AC3 and the publication/filter part of AC4 pass. Slots are published, listed,
+deleted and filtered at two hours. Booking-time refusal remains #20; this checkpoint does not
+close that cross-story criterion or authorize production use.
 
 4. `core/zoned-time.ts` + tests: a table of Warsaw conversions (winter, summer, both DST days with
    nonexistent and ambiguous times, invalid dates such as `2026-02-30`), a known-offset ICU guard,
@@ -816,11 +900,13 @@ open times right now".
 7. Service `publishSlot`/`deleteSlot`/`findPublicOffer`, plus the `auth:cleanup` rule (30 days,
    bounded, counts). Unit tests cover:
    - every validation message;
-   - overlap edges: touching is allowed, one minute of overlap is refused;
+   - pure interval edges: touching is allowed, 1 ms of overlap is refused, containment,
+     reverse containment, duplicate start and cross-midnight/DST elapsed endpoints;
+   - service grid-valid overlap/non-overlap cases, including hidden prepared slots;
    - the cap at 40 and at 41;
    - the horizon on Warsaw dates today + 56 (allowed at any time) and today + 57, including across a
      DST change;
-   - ownership (`not_found`);
+   - ownership (`not_found`), and deletion at startsAt − 1 ms versus exactly startsAt;
    - cleanup boundaries at 30 days ± 1 ms, the batch limit, and a repeat run.
 8. UI: open-times form and list, public list, `/mentor` status lines. E2E:
    - publish 25 and 50, both listed with the right Warsaw times;
@@ -828,9 +914,12 @@ open times right now".
    - with g = the first 15-minute grid instant ≥ now + 2 h 15 min, a slot inserted via `pg` at
      g is shown and one at g − 30 min is hidden. Arbitrary now-relative instants would violate
      the grid check, so the exact 2 h boundary is unit-tested with a fixed clock;
-   - delete;
+   - delete an own slot inside the two-hour window through the visible Delete control;
    - a deterministic concurrent publish: hold the mentor's User row lock in a `pg` transaction,
-     start two overlapping publishes, release, and assert one row and one `slot_overlap`;
+     start two grid-valid overlapping publishes, wait with a bounded deadline until both
+     database sessions are blocked (`pg_stat_activity`/`pg_locks`), release, and assert one row
+     and one `slot_overlap`. Always release the held lock in `finally`; merely starting two
+     requests does not prove a race;
    - DB check violations;
    - `pageErrors()` is empty.
 
@@ -842,7 +931,7 @@ frozen tests.
    (`tests/invitations.e2e.ts` "Ask and deadline"/"Deadline passes", and the unit tests for the
    invite page, the `/mentor` line and the batch summary) pin today's counters and copy. Run them
    green on unchanged code.
-10. Extract `withMentorLock` from S02 `approve` (S02 race tests unchanged and green). Then:
+10. Use the wrapper extracted in step 0 (S02 race tests unchanged and green). Then:
     - run S02 `save` inside `withMentorLock`;
     - add the `invitation-first-bookable` migration (column + check);
     - add `MentorBookability` (`isBookable` SQL and `recordIfBookable`) and register it;
@@ -857,7 +946,9 @@ frozen tests.
       exactly the deadline counting as late);
     - a property test that the counts partition N;
     - the verdict at P = 5 and at P + U = 4/5; a not-accepted invitation that is undecided at
-      `expiresAt − 1 ms` and final at `expiresAt`; a reissue that turns Missed back into Open.
+      `expiresAt − 1 ms` and final at `expiresAt`; the 104-day hard cutoff before cleanup;
+      a reissue that turns Missed back into Open; C for empty/partial latest batches versus
+      earlier batches, and revocation/replacement with partition totals preserved.
 
     Update `/backend/invitations` (badges, counts, verdict), and update the step-9 tests to the
     new scenarios. E2E in `tests/invitations.e2e.ts`:

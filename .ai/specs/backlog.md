@@ -48,3 +48,7 @@ E01 Q6a's original four-primitive follow-up was split by the product owner's dom
   Phase 4, S01, S02 and both domain-foundation phases. Owes #20: book through `isOfferable`,
   lock the slot, snapshot the price by slot duration. Owes #19: the `mentor_slot` source for
   "most recent published availability". Owns the D18 readout (published stamp, Q12 misses, verdict).
+  D18 keeps latest-batch unused capacity outside invitation outcome totals. #17 AC4's
+  publication/filter timing is delivered here; booking-time refusal is verified in #20.
+  The three S03 implementation phases are internal checkpoints in one release, so recording
+  is active before offers are usable in production.
