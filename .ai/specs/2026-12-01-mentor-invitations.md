@@ -1,6 +1,6 @@
 # Mentor invitations in batches of 20 (E02-S01)
 
-Status: draft (2026-12-01; gate answers Q1a, Q2b, Q3a, Q4a, Q5a, Q6a and retention answers from the product owner; review findings 1–4 applied; awaiting approval)
+Status: draft (2026-12-01; gate answers Q1a, Q2b, Q3a, Q4a, Q5a, Q6a and retention answers from the product owner; review findings 1–4 applied; grilling answers Q1–Q9 from the product owner applied; awaiting approval)
 Issues: #15 (E02-S01), epic #9 (E02)
 Source: `.ai/specs/product-brief.md` (R07/D08, R17/D18, R16/D24, R18/D19, D30), `.ai/specs/backlog.md`
 Extends: `.ai/specs/2026-11-27-accounts-and-access.md`
@@ -28,6 +28,10 @@ there is no path to the mentor role in the product (R07).
 - Backlog: depends on E01-S02 (#14). Unblocks E02-S02 (#16), which replaces the `/mentor` placeholder,
   and E02-S03 (#17), which adds "published" and therefore makes the D18 check measurable.
 - `domain-foundation` (E01 follow-up, Q6a) is **not** needed: no money, settings or lifecycle helper.
+- **Release gate for sending (grilling Q9, operational, not code):** this story may ship before
+  E02-S02/S03, but the founders do not send batch 1 links until E02-S02 (profile) and E02-S03
+  (bookable sessions) are live in production. Otherwise the publish-by clock (Q6a) would run while
+  mentors cannot publish, and D18 would measure the release schedule instead of A03.
 
 ## 📝 Problem Statement
 
@@ -67,7 +71,9 @@ there is no path to the mentor role in the product (R07).
   verified email must match. For an existing GitHub-linked account, E01 signs in by stable GitHub id
   and never re-syncs `User.email`; acceptance checks that stored verified email, without requiring
   the current GitHub primary email to match. A mismatch reuses E01's `github_email_mismatch` code
-  (product-owner choice), with an invitation-specific message.
+  (product-owner choice), with an invitation-specific message. **Grilling Q1/Q7:** so the invitee
+  can pick the right account, the invite page shows a server-built masked hint of the invited email
+  (`j•••@gmail.com`), never the full address.
 - **Q3a, batches:** a stored `InvitationBatch`. Invitations go into the latest batch, at most 20
   non-revoked ones per batch; a batch may go out with fewer. Starting batch N+1 closes batch N to new
   invitations. Expired and revoked rows remain indefinitely after anonymization; expiry and cleanup
@@ -75,7 +81,9 @@ there is no path to the mentor role in the product (R07).
   non-revoked counts so the D18 history remains visible.
 - **Q4a, D18 stop rule:** not enforced. `/backend/invitations` shows per batch how many were
   invited and accepted, and each acceptor's publish-by date. The founders apply D18; "published"
-  arrives with E02-S03.
+  arrives with E02-S03. **Grilling Q2:** D18's "first 20" denominator is the batch's non-revoked
+  invitations (replacements count, revoked ones don't). **Grilling Q3:** there is no batch-level
+  "D18 check date"; the founders read the per-row publish-by dates and decide when to review.
 - **Q5a, expiry:** an unaccepted link expires 14 days after it was issued. "New link" re-issues it:
   a new token and expiry = `min(now + 14 d, createdAt + 104 d)`; the old link stops working.
   **Retention answer (product owner, 2026-12-01):** reissue never resets `createdAt` or extends
@@ -86,6 +94,10 @@ there is no path to the mentor role in the product (R07).
   `/mentor`) and the operator (`/backend/invitations`); nothing happens automatically when it
   passes. Dates are calendar dates in UTC, shown as "24 January 2027 (UTC)". Before acceptance the
   page says "14 days after you accept" and shows today + 14 d only as an example.
+- **Grilling Q4/Q8, acceptance is consent:** accepting stays an explicit click labelled "Accept and
+  publish a session by <today + 14 d> (UTC)"; there is no auto-accept on return from GitHub. The
+  stored `acceptedAt` governs the deadline. If the date on the button went stale (UTC midnight
+  passed), acceptance still succeeds and the true, later date is shown afterwards.
 
 **Reused from E01; nothing parallel is introduced:**
 
@@ -198,7 +210,10 @@ boundary:
 - `inspect(token, actor)` (read-only, for the page): returns one of `invalid | expired |
   accepted_by_you | needs_sign_in | needs_github | email_mismatch | ready`, plus the invitee name
   only for retained rows before the hard cutoff or accepted rows belonging to the actor. It
-  never returns the invited email. Anonymized links are invalid (`tokenHash` is cleared). An
+  never returns the invited email. In `needs_sign_in`, `needs_github` and `email_mismatch` (retained
+  rows before the hard cutoff only) it returns `maskedEmail`, built on the server: the first
+  character of the local part, `•••`, then `@` and the full domain (`j•••@gmail.com`; a one-character
+  local part becomes `•@gmail.com`). No other state returns it. Anonymized links are invalid (`tokenHash` is cleared). An
   unaccepted link at the hard cutoff is expired even if cleanup has not run. Revoked, unknown, or
   accepted by anyone other than the signed-in actor (including any anonymous visitor) → `invalid`.
   - `/invite/[token]` is a public `definePage`, which passes an anonymous actor by default (E01).
@@ -322,6 +337,11 @@ adds both tables.
   your stored verified DevMentor email must be <email>." The panel states that the link is shown
   once; "New link" replaces it and cannot extend retention beyond 104 days from creation. The
   operator edits the text before sending; the founders' invitation wording is still open (mentor list note).
+  **Grilling Q5:** the template stays factual (link, ask, email instructions); the founders wrap it
+  in their own pitch outside the product, so this story does not wait on that wording.
+- Before batch 1 is started, the page shows: "Send batch 1 links only once mentors can publish
+  bookable sessions (E02-S02 and E02-S03 live). The two-week clock starts when a mentor accepts."
+  (grilling Q9).
 - Table grouped by batch (newest first): name, email, status badge, link expiry or accepted date,
   publish-by date with days left (accepted only), accepting account name. Actions: "New link"
   (pending/expired, before the hard cutoff and anonymization) and "Revoke" (pending/expired,
@@ -333,19 +353,23 @@ adds both tables.
   the latest batch and try again"; preserve the form fields and offer a reload button.
 - Batch summary per batch: total issued (including revoked), invited (non-revoked, including
   expired/anonymized), revoked, accepted, and acceptors whose publish-by date has
-  passed. This is the D18 readout that Q4a asks for; "published" is added by E02-S03.
+  passed. This is the D18 readout that Q4a asks for; "published" is added by E02-S03. "Invited
+  (non-revoked)" is labelled as the D18 denominator, with total issued and revoked beside it
+  (grilling Q2). No batch-level check date is shown (grilling Q3).
 
 **`/invite/[token]`** (frontend, Tailwind, dynamic). For a retained invitation before the hard
 cutoff (or an accepted invitation belonging to the actor), it shows "<name>, you're invited to
 mentor on DevMentor" and the ask: "By accepting, you agree to publish at least one bookable session
-within 14 days of accepting (if you accept today: by <today + 14 d> (UTC))." Then, by state:
+within 14 days of accepting (if you accept today: by <today + 14 d> (UTC))." In `needs_sign_in`,
+`needs_github` and `email_mismatch` it also shows "This invitation was sent to <maskedEmail>."
+Then, by state:
 
 | State | Shows |
 |---|---|
 | `needs_sign_in` (anonymous) | "Mentors sign in with GitHub. For a new account, GitHub's primary verified email must be the invited one. For an existing GitHub-linked DevMentor account, use its linked GitHub account; its stored verified DevMentor email must be the invited one, even if your GitHub primary email has changed." E01's conversion warning, then "Continue with GitHub" (`next=/invite/<token>`). |
 | `needs_github` (signed-in, unverified password account) | E01's note "Sign in with GitHub to accept this invitation", the conversion warning, and "Switch to GitHub" (`next=/invite/<token>`). |
-| `email_mismatch` | Code `github_email_mismatch`: "This invitation was sent to a different email than your account's stored verified DevMentor email. Sign in to the DevMentor account with the invited verified email, or ask the founder who invited you to invite your account's email. For a new account, GitHub's primary verified email must be the invited one." A "Sign out" button. The invited email is not shown. |
-| `ready` | "Accept invitation" (form → `acceptInvitationAction`), then redirect to `/mentor`. |
+| `email_mismatch` | Code `github_email_mismatch`: "This invitation was sent to a different email than your account's stored verified DevMentor email. Sign in to the DevMentor account with the invited verified email, or ask the founder who invited you to invite your account's email. For a new account, GitHub's primary verified email must be the invited one." A "Sign out" button. Only the masked hint is shown, never the full invited email. |
+| `ready` | "Accept and publish a session by <today + 14 d> (UTC)" (form → `acceptInvitationAction`), then redirect to `/mentor`, which shows the date from the stored `acceptedAt`. |
 | `accepted_by_you` | "You've already accepted" and a link to `/mentor`. |
 | `invalid` | 404 (`notFound()`): unknown, revoked or replaced links, and links accepted by anyone other than the signed-in actor, anonymous visitors included. |
 | `expired` | Before the hard cutoff: "This invitation has expired. Ask the founder who sent it for a new link." At the cutoff: "This invitation has expired. Ask the founder who sent it for a fresh invitation." No invitee name is shown at/after the hard cutoff, even if cleanup is delayed. Anonymized links return 404. |
@@ -416,6 +440,12 @@ invitation's email accepts a pending invitation, and SHALL make the link unusabl
 - THEN it is refused with `github_email_mismatch`, no role is granted, and the invitation stays
   pending
 
+##### Scenario: Masked hint of the invited email
+- WHEN an invitation for `jane@gmail.com` is opened anonymously, by an unverified password account,
+  or by a verified account with a different email
+- THEN the page shows "sent to j•••@gmail.com", and neither the page nor the `inspect` result
+  contains `jane@gmail.com`; in `ready`, `accepted_by_you`, `expired` and `invalid` no hint is shown
+
 ##### Scenario: Password-only account
 - WHEN an unverified password account opens the link
 - THEN it is asked to sign in with GitHub (with the conversion warning), and no accept button is
@@ -451,7 +481,8 @@ acceptor's publish-by date per batch.
 
 ##### Scenario: Ask and deadline
 - WHEN an invitee accepts an invitation on UTC date D
-- THEN the invite page asked them before accepting to publish within 14 days of accepting,
+- THEN the invite page asked them before accepting to publish within 14 days of accepting, its
+  button read "Accept and publish a session by D + 14 days (UTC)" when rendered on D,
   `/mentor` shows "Publish a bookable session by D + 14 days (UTC)", and `/backend/invitations`
   lists the same date for that row
 
@@ -502,6 +533,8 @@ specified in Data Model.
 | The user already holds `mentor` (e.g. CLI) when accepting | Accept records the invitation; `grant` is a no-op (E01 idempotency). `create` refuses such an email up front (`already_mentor`). |
 | Accepting a link fails mid-transaction (DB, audit) | Everything rolls back; the invitation stays pending; generic `internal_error`, and the user retries. |
 | The operator loses the link before sending | "New link" (the old one stops working). |
+| The invite page is rendered before UTC midnight and accepted after it | Acceptance succeeds; the stored `acceptedAt` + 14 d governs and is one day later than the button said, never earlier (grilling Q8). |
+| A founder wants to be a mentor too | Not invited into a batch; they use `npm run user:role -- grant --role mentor` (E01) so D18 counts only invitees (grilling Q6). No code rule. |
 | Reissue near or after the hard retention cutoff | Before the cutoff, expiry is shortened to it; at/after it, `invitation_retention_elapsed`. Revoke the old invitation and create a fresh one; anonymization alone does not free a slot. |
 | Cleanup of expired/revoked invitations | Keep the row, scrub name/email/token hash, and preserve historical counts. Only a recorded revocation frees capacity. |
 | The link leaks (Referer, screenshot) | Hash-only storage and `Referrer-Policy: no-referrer`; email binding means only the invitee's account can use it. |
@@ -522,6 +555,13 @@ specified in Data Model.
   an existing matching account. This is accepted for the forwarding protection.
 - **D18 is advisory in the product (Q4a/Q6a):** the founders must read the batch summary. Making it
   binding later would need a superseding decision.
+- **Sending before mentors can publish (grilling Q9):** links sent before E02-S02/S03 are live would
+  start publish-by clocks that cannot be met and make D18 trigger its stop rule on a release delay.
+  Mitigated operationally (founders hold batch 1) and by the note on `/backend/invitations`; not
+  enforced in code.
+- **Masked email hint (grilling Q1/Q7):** anyone holding a link sees the invited email's first
+  letter and domain (possibly an employer). Accepted to reduce mismatch friction; the full address
+  never leaves the server.
 - **The raw invitation link is in an `ActionResult`:** intended and scoped to operator actions. The
   architecture test from E01 still applies, and no logging is added.
 - **Sensitive data:** the hard cutoff for unaccepted invitation PII is 104 days from original
@@ -543,6 +583,11 @@ specified in Data Model.
 - Retention answers — product owner, 2026-12-01: expired/revoked invitations remain indefinitely
   after anonymization; only revocation frees capacity. Reissue cannot extend the original
   104-day personal-data window; after that a fresh invitation is required.
+- Grilling answers — product owner, 2026-12-01: Q1/Q7 masked email hint (`j•••@gmail.com`,
+  server-built); Q2 D18 denominator = non-revoked invitations in the batch; Q3 no batch check date;
+  Q4 explicit "Accept and publish a session by <date>" button; Q5 factual template; Q6 founders use
+  the CLI, not batches; Q8 stored `acceptedAt` governs; Q9 batch 1 is not sent until E02-S02/S03 are
+  live (operational rule).
 - R16/D24 (beachhead) and R18/D19 (operator = founders): unchanged; who to invite stays the
   operator's choice.
 - Nothing is superseded.
@@ -595,8 +640,9 @@ runs, so the phases ship together.
    at and after the 104-day cutoff, shortened expiry, and refusal despite delayed cleanup.
 4. **Backend UI.** shadcn `input`, `label`, `table` via the CLI; `/backend/invitations` page, actions
    and components; dashboard link. Unit tests (jsdom) for form errors, the once-only link panel and
-   table states, shortened expiry, anonymized rows, fresh-invitation guidance and
-   `batch_started_elsewhere` reload with preserved fields. E2E `invitations.e2e.ts`: an operator
+   table states, shortened expiry, anonymized rows, fresh-invitation guidance,
+   `batch_started_elsewhere` reload with preserved fields, the pre-batch-1 send note (Q9) and the
+   D18 denominator label (Q2). E2E `invitations.e2e.ts`: an operator
    starts batch 1, creates an invitation and sees the link; a mentee gets 403. `pageErrors()` empty.
 
 ### Phase 2 – Accept invitations
@@ -614,7 +660,10 @@ runs, so the phases ship together.
    expired links (`expires_at` back-dated in the e2e database) are refused; a plain registered user
    gets 403 on `/mentor`. Extend fake-GitHub fixtures with a returning stable id whose primary
    email changed; matching stored verified DevMentor email still accepts. Unit-test new-account
-   versus existing-account copy, mismatch guidance and no name display at the hard cutoff.
+   versus existing-account copy, mismatch guidance and no name display at the hard cutoff, the
+   email mask (normal and one-character local parts; present only in the three hint states; the
+   full email absent from `inspect` and the HTML), the button date, and acceptance after a UTC
+   midnight rollover storing the later deadline.
 7. **`/mentor` publish-by line and `auth:cleanup` rule.** Unit tests at the 89/91-day elapsed
    expiry/revocation boundaries and just before/at/after 104 days from original creation, including
    repeated reissue. Run the real product cleanup CLI against the ephemeral PostgreSQL DB: verify
@@ -625,7 +674,8 @@ runs, so the phases ship together.
    20 invited/five accepted, create returns `batch_full`, and only explicit revocation permits
    a replacement (21 total issued, 20 non-revoked). Assert reissue/cleanup never change counts.
 8. **Docs.** AGENTS.md "Access & entry points": invitations are the mentor path; prefer them over
-   `user:role grant --role mentor`. `BACKWARD_COMPATIBILITY.md` §2 gets `/invite/[token]` and
+   `user:role grant --role mentor`, except that founders grant themselves `mentor` through the CLI
+   rather than taking a batch slot (Q6); batch 1 is sent only once E02-S02/S03 are live (Q9). `BACKWARD_COMPATIBILITY.md` §2 gets `/invite/[token]` and
    `/backend/invitations`; §3 gets the two tables. Comment on #32 with this spec's constraints:
    `acceptedBy` is set to null and cleanup scrubs `name`/`email`/`tokenHash` and sets `anonymizedAt`,
    all historical invitation rows remain, and deletion must lock invitation
