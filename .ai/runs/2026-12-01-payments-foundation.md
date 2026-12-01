@@ -16,3 +16,8 @@ Status: in-progress
 - Decisions/pitfalls: a fresh-context review found 2 High (claim INSERT violated its own CHECK; re-fetch alone lets an older fetch overwrite a newer one), 5 Medium and 6 Low issues, all applied: `syncedAt` from the PostgreSQL clock with a `stale` result, two-statement `FOR UPDATE` locking, a saved and restored `lock_timeout` + `LockTimeoutError`, 200 for other-mode Connect events, redacted logs, failed-replay audit on its own fork, a byte-capped body reader, `list` without Stripe, and a concurrent-first-delivery e2e. Author's default, open to override: no cleanup job for `stripe_event`. Lesson added.
 - Verified: lint, typecheck and test:coverage pass (154 tests, 100%); git diff --check clean. Docs-only, so no build or integration run is needed.
 - Remaining: product-owner review of the draft and the design PR (push not done in this run); implementation waits for E01 Phase 2/4; #18 owes the first DB-level race and handler-failure integration tests.
+
+## 2026-12-01 — Product-owner confirmation and branch push
+- Covers: the product owner kept both open choices: no cleanup job for `stripe_event`, and #18 owns the first DB-level race and handler-failure integration tests. Both are recorded in Decisions in play. Branch pushed; no PR yet, at the product owner's request.
+- Verified: docs-only wording change; git diff --check clean.
+- Remaining: design PR when requested; implementation waits for E01 Phase 2/4.

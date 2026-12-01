@@ -626,7 +626,7 @@ This foundation closes no story criterion by itself.
   to one day. That is enough for Connect readiness, but #20 must reassess it for
   `checkout.session.completed`: a mentee who paid would see "pending" until the event processes.
 - **Forever retention.** `state_transition` (Q3) is kept forever. `stripe_event` is kept with no
-  cleanup (author's default, see Decisions in play). Both hold only pseudonymous ids, and volume is
+  cleanup (confirmed by the product owner, see Decisions in play). Both hold only pseudonymous ids, and volume is
   tiny. Erasure of `actorUserId` and Stripe ids for a deleted user needs a trigger-bypassing
   migration and belongs to the same erasure follow-up as E01's forever-kept audit data (#32).
 - **Hard to reverse.** Stored lifecycle, state and transition names, and `stripe_event` ids, are
@@ -647,10 +647,13 @@ This foundation closes no story criterion by itself.
 | R18/D19 | Operator = founders; the CLI is the in-product failure tool, and manual fixes after 30 days go to the shared note | product owner |
 | D16 | Volume assumption behind synchronous processing and daily checks | product owner |
 
-Q1–Q7 are design decisions approved by the product owner on 2026-12-01. One choice is the
-author's default and open to override: **`stripe_event` has no cleanup job.** It is consistent
-with Q3/Q6 (ids only), and it avoids a second scheduled command. No product-brief decision is
-superseded.
+Q1–Q7 are design decisions approved by the product owner on 2026-12-01. The product owner also
+confirmed two follow-up choices after the review (2026-12-01):
+- **`stripe_event` has no cleanup job.** It is consistent with Q3/Q6 (ids only), and it avoids a
+  second scheduled command.
+- **#18 owns the first DB-level race and handler-failure integration tests** (consumer contract 4).
+
+No product-brief decision is superseded.
 
 ## 📝 Migration & Backward Compatibility
 
