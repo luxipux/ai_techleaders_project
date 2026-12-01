@@ -29,3 +29,9 @@ Status: in-progress
 - Decisions/pitfalls: the start is stored once as `mentor_invitation.publishWindowStartedAt`, set at the first approval or at acceptance if the profile is already approved, and never reset, so delete-and-recreate can't extend it. Lock order invitation → User → profile matches S01/#32. This makes S01 a code dependency of S02. New gap Q12 (a mentor who never submits never starts the clock) defaulted to a visible "window not started" count, ⚠ for confirmation.
 - Verified: lint passed after the edits (docs-only).
 - Remaining: confirm Q12; push and open the design PR when authorized; implementation after E01 Phase 4 and S01. Status stays in-progress.
+
+## 2026-12-01 — Q12 decided
+- Covers: the product owner decided Q12: an accepted mentor without a started publish window 14 days after acceptance counts as not published for D18. Updated the Q12 row, data model (derived rule, no new column), S01 impact rows, the MODIFIED requirement with a new "No window 14 days after acceptance" scenario, edge cases, risks, migration note and step 8 tests; D31's decision point 3 and review trigger updated to match.
+- Decisions/pitfalls: the miss is sticky (a later approval gives the mentor a deadline but doesn't undo the D18 miss) and is derived from `acceptedAt`/`publishWindowStartedAt` by UTC calendar date (start on D + 14 = miss). It applies whatever the cause, so an approval later than 14 days after acceptance also counts as a miss; the row shows "awaiting approval" so founders can qualify the readout.
+- Verified: lint passed after the edits (docs-only).
+- Remaining: no open questions. Push and open the design PR when authorized; implementation after E01 Phase 4 and S01. Status stays in-progress.

@@ -16,12 +16,15 @@
   2. The start is recorded once on the accepted invitation and never reset (deleting and
      recreating a profile does not restart it). If the mentor's profile is already approved when
      they accept, for example on a re-invitation, the window starts at acceptance.
-  3. Accepted mentors whose window has not started are shown to the founders separately, with the
-     days since acceptance, so D18's first-batch readout still sees them.
+  3. For D18, an accepted mentor whose window has not started 14 days after acceptance counts as
+     not published, and stays counted that way even if their profile is approved later. A late
+     approval still gives the mentor their own 14-day deadline. This keeps every acceptor in
+     D18's denominator (product owner, 2026-12-01).
 - Why: E02-S02 adds founder approval before a profile's first publication. With the window
   starting at acceptance, the founders' approval time would come out of the mentor's two weeks,
   and D18's stop rule would partly measure founder latency instead of A03.
-- Review trigger: removal of founder approval, or D18's first-batch readout showing many accepted
-  mentors who never submit a profile.
+- Review trigger: removal of founder approval, D18's first-batch readout showing many accepted
+  mentors who never submit a profile, or misses caused by approvals later than 14 days after
+  acceptance.
 - Required path to change: a superseding record approved by the product owner.
 - Status: active — approved by the product owner, 2026-12-01.

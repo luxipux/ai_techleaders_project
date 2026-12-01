@@ -1,6 +1,6 @@
 # Mentor profile with public work (E02-S02)
 
-Status: draft (2026-12-01; autonomous run with self-review fixes; product owner accepted Q1–Q5 and Q8–Q10, overrode Q6 (founder approval of the first publication) and Q7 (90 days from role revocation), and decided Q11 (publish window starts at approval, D31); Q12 default awaits confirmation)
+Status: draft (2026-12-01; autonomous run with self-review fixes; product owner accepted Q1–Q5 and Q8–Q10, overrode Q6 (founder approval of the first publication) and Q7 (90 days from role revocation), and decided Q11 (publish window starts at approval, D31) and Q12 (no window 14 days after acceptance counts as not published); no open questions remain)
 Issues: #16 (E02-S02), epic #9 (E02)
 Source: `.ai/specs/product-brief.md` (R04/N02, R16/D24, R13/D21, R07/D08, R17/D18, D30), `.ai/specs/backlog.md`
 Extends: `.ai/specs/2026-11-27-accounts-and-access.md`
@@ -24,8 +24,7 @@ Prices, slots and "bookable" status stay in E02-S03.
 ## 📝 Open Questions — Resolved assumptions (autonomous defaults)
 
 Written in an unattended run; each answer is what the design below uses. The product owner
-decided Q1–Q11 on 2026-12-01 (marked **PO**). Only Q12, a gap created by Q11, still has an
-unconfirmed default.
+decided all of them on 2026-12-01 (marked **PO**); none remain open.
 
 | # | Question | Default chosen | Why | |
 |---|---|---|---|---|
@@ -40,7 +39,7 @@ unconfirmed default.
 | Q9 | Should this story pre-fill the public-work link from GitHub? | Yes, as a suggestion only: on the first visit the field is pre-filled with `https://github.com/<githubLogin>` from E01's `AuthIdentity`, and nothing is saved until the mentor submits. | "My GitHub is my profile" (mentor interview). Mentors always have GitHub (D30), so the suggestion is free and needs no network call. | **PO 2026-12-01: default accepted.** |
 | Q10 | Split this story into the editor and the public page? | No. Neither ships value alone: AC1 needs both. One spec, one implementation PR with two phases. | Scope-cohesion check (skill rule). | **PO 2026-12-01: default accepted.** |
 | Q11 | When do a mentor's two weeks to publish a bookable session start (E02-S01 says at acceptance)? | **At founder approval of the first publication of their profile (D31).** Recorded once as `publishWindowStartedAt` on the accepted invitation and never reset; if the profile is already approved when the mentor accepts (re-invitation), it starts at acceptance. | With approval in the path (Q6), a start at acceptance would spend the mentor's two weeks on founder latency and make D18 measure it. | **PO 2026-12-01: decided** (replaces the earlier "document the risk" approach); partially supersedes R17/D18 and E02-S01, see S01 impact. |
-| Q12 | How do accepted mentors whose window never starts (no profile submitted, or never approved) show up for D18? | `/backend/invitations` shows them as "Accepted, window not started" with the days since acceptance, in the row and as a batch-summary count next to "past deadline". Nothing is automatic; the founders decide how to count them in the D18 readout (D18 stays advisory, S01 Q4a). | Without this, a mentor who never engages would never start the clock and would silently drop out of the D18 denominator. Showing the count is the smallest change that keeps them visible. | ⚠ NEEDS HUMAN CONFIRMATION: alternatively, count them as not published once 14 days have passed since acceptance. |
+| Q12 | How do accepted mentors whose window never starts (no profile submitted, or never approved) count for D18? | **They count as not published once 14 days have passed since acceptance without a started window.** Derived from the stored dates, no new column: an accepted mentor is a D18 miss when `publishWindowStartedAt` is null and `acceptedAt + 14 days` has passed, or when the window started later than `acceptedAt + 14 days`. The count is sticky: a later approval gives the mentor their own deadline, but does not undo the D18 miss. `/backend/invitations` shows why (no profile, or awaiting approval). | Keeps every acceptor in D18's measurement. A mentor who does not engage within two weeks fails the check, as R17's original wording intended. | **PO 2026-12-01: decided** (overrode the default of showing them separately). |
 
 ## 📝 Dependencies
 
@@ -155,7 +154,7 @@ while they are a mentor.**
   owner asked for first publication only.
 - *Publish window = acceptance + 14 days + time spent awaiting approval:* it keeps a clock for
   mentors who never submit, but it is harder to explain to mentors and was not what the product
-  owner chose. Q12 covers the never-submitted case instead.
+  owner chose. Q12's 14-days-from-acceptance rule covers the never-submitted case instead.
 - *Computing the window from the profile's `approvedAt`:* deleting and recreating a profile
   would move it. Storing the start once on the invitation cannot be gamed.
 - *Stamping the revocation time inside `RoleService.revoke`:* exact to the second, but E01's role
@@ -334,7 +333,10 @@ flowchart LR
 **Change to S01's `MentorInvitation` (Q11):** add `publishWindowStartedAt` datetime?, with a check
 that it is null unless `acceptedAt` is set and not earlier than `acceptedAt`. It is not personal
 data in itself and follows the row's existing retention (kept with the anonymized D18 history).
-Publish-by is derived: `publishWindowStartedAt + 14 days`, or "not started".
+Publish-by is derived: `publishWindowStartedAt + 14 days`, or "not started". The D18 miss (Q12)
+is derived too. With D = the acceptance date (UTC), an acceptor is a miss when the window is null
+and today (UTC) ≥ D + 14, or when the window's start date (UTC) ≥ D + 14. Calendar dates, as in S01;
+the Q12 row's wording refers to this rule.
 
 `User`, `UserRole`, `AuthIdentity` and `AuditEvent` are E01 entities, specified but not yet in
 code. `UserRole` is read (visibility) and `AuthIdentity` is read (link suggestion); neither is
@@ -440,8 +442,8 @@ implemented, so this lands in this story's PR on top of S01's merged code):
 | Accept button (grilling Q4/Q8) | "Accept and publish a session by <today + 14 d> (UTC)"; stored `acceptedAt` governs the date | "Accept and commit to publish a session within 14 days of profile approval"; no date, so the UTC-midnight rollover case disappears |
 | `accept` | grants `mentor`, records `acceptedAt` | also sets `publishWindowStartedAt = acceptedAt` when the user's profile is already approved (lock order unchanged: invitation → User, then the profile read) |
 | `/mentor` line | "Publish a bookable session by <acceptedAt + 14 d>" | see UI/UX above |
-| `/backend/invitations` row | publish-by date with days left | publish-by date with days left once started; otherwise "Window not started: accepted N days ago" (Q12) |
-| Batch summary | acceptors whose publish-by date has passed | same, counting only started windows, plus "Accepted, window not started" (Q12) |
+| `/backend/invitations` row | publish-by date with days left | publish-by date with days left once started; otherwise "Window not started: accepted N days ago" with the reason (no profile / awaiting approval). From 14 days after acceptance without a window, or with a window started after that, the row shows "Not published for D18: no approved profile within 14 days" (Q12) |
+| Batch summary | acceptors whose publish-by date has passed | "Not published / past deadline" = acceptors whose started window has passed **plus** Q12's D18 misses; a separate "Window not started, within 14 days of acceptance" count for those still in time |
 | Message template | "…within two weeks of accepting" | "…within two weeks of your profile's approval" |
 | S01 Delta "Every invitation asks for a bookable session within two weeks" | acceptance-based scenarios | MODIFIED below |
 
@@ -583,8 +585,9 @@ by cleanup), unless the role is back. The owner SHALL be able to delete it even 
 The system SHALL show the invitee, before and after acceptance, the ask to publish at least one
 bookable session within 14 days after a founder approves their profile. It SHALL start that
 window once, at the first approval of the accepted mentor's profile (or at acceptance if the
-profile is already approved), never move it, and show the operator each acceptor's publish-by
-date, or that the window has not started, per batch.
+profile is already approved), and never move it. It SHALL show the operator each acceptor's
+publish-by date, or that the window has not started, per batch, and SHALL count an acceptor as
+not published once 14 days have passed since acceptance without a started window.
 
 ##### Scenario: Ask and deadline
 - WHEN an invitee accepts on UTC date D and a founder approves their profile on UTC date A > D
@@ -602,8 +605,18 @@ date, or that the window has not started, per batch.
 
 ##### Scenario: Deadline passes
 - WHEN the publish-by date passes (E2E: `publish_window_started_at` back-dated 15 days)
-- THEN the batch summary counts the mentor as past the deadline, accepted mentors without a started
-  window are counted separately, and the mentor keeps their role
+- THEN the batch summary counts the mentor as not published / past the deadline, and the mentor
+  keeps their role
+
+##### Scenario: No window 14 days after acceptance
+- WHEN a mentor accepted on UTC date D has no approved profile on D + 13 and on D + 14 (E2E:
+  `accepted_at` back-dated)
+- THEN on D + 13 they are counted as "window not started, within 14 days"; on D + 14 they are
+  counted as not published, and their row says "Not published for D18: no approved profile within
+  14 days" with the reason (no profile or awaiting approval)
+- WHEN a founder approves their profile on D + 20
+- THEN the mentor sees "Publish a bookable session by D + 34 (UTC)", and the batch summary still
+  counts them as not published for D18
 
 ##### Scenario: Approval rolls back
 - WHEN the approval transaction fails after stamping the window (audit insert rejected)
@@ -619,7 +632,8 @@ passes" cases) and S01's unit tests for the invite page, the `/mentor` line and 
 | Mentor deletes in one tab while editing in another, then saves | The save creates a new profile with a new id and URL. The old link stays 404. This is intended: deletion kills the address. |
 | Save races with the CLI revoking `mentor` | Both lock the User row. If the save commits first, the page is hidden on the next request. If the revoke commits first, the save still lands, because the guard ran before the revoke, and the page stays hidden. No page is public without the role. |
 | Mentor re-granted after revoke | Within 90 days of the revoke the profile reappears unchanged, still published and approved, and the next cleanup clears the stamp. After that it is gone, and a new profile needs approval again. |
-| Mentor never submits a profile, or it is never approved | The window never starts. `/backend/invitations` shows "Window not started: accepted N days ago" and counts them in the batch summary (Q12); the founders decide for D18. |
+| Mentor never submits a profile, or it is never approved | The window never starts. From 14 days after acceptance the mentor counts as not published for D18 (Q12), shown with the reason. |
+| Mentor submits early but the founders approve after 14 days | Also a D18 miss: the rule counts any acceptor without a started window at 14 days, whatever the cause. The row shows "awaiting approval", so the founders can see it was their delay, and `pending` lists each profile's publish time. Founders approve within days to avoid it. |
 | Mentor granted `mentor` by the CLI (no invitation) | No publish window and no line on `/mentor`; approval stamps nothing. |
 | Two accepted invitations for one user (re-invited after a revoke) | Approval stamps only the latest accepted one without a window. If the profile is still approved at the re-acceptance, S01's accept stamps it at acceptance. |
 | Founder approves while the mentor saves | Both lock the owner's User row. If the save commits first, `updatedAt` changes and approval fails with `profile_changed`. If the approval commits first, the save is a normal post-approval edit and goes live immediately. The founder never approves content they have not seen. |
@@ -655,17 +669,18 @@ passes" cases) and S01's unit tests for the invite page, the `/mentor` line and 
   consent note, unpublish/delete, `noindex`, and bounded retention (Q7). Accepted: copies made
   outside DevMentor cannot be recalled.
 - **Publish window moved to approval (Q11, D31):** founder latency no longer shortens a mentor's
-  two weeks, so D18 measures mentors. Remaining cost: a mentor who never submits a profile never
-  starts the clock. Q12 keeps them visible in the readout, and D31's review trigger covers it.
-  Slow approval still delays the whole batch's D18 readout; the founders run `pending`
-  regularly. This changes a merged spec (S01) and an active rule (R17/D18), recorded in D31 and
+  two weeks, so D18 measures mentors. A mentor who never gets an approved profile counts as not
+  published 14 days after acceptance (Q12), so nobody leaves the denominator. Remaining cost: if
+  the founders take more than 14 days from acceptance to approve a submitted profile, that mentor
+  is counted as a miss; the row shows "awaiting approval" so the readout can be qualified, and the
+  founders run `pending` regularly. This changes a merged spec (S01) and an active rule (R17/D18), recorded in D31 and
   the `Supersedes:` line.
 - **Edits after approval are not reviewed (Q6):** a mentor can change an approved page to
   something unsuitable. Accepted per the product owner; takedown is the role revoke. R18's "more
   than one manual action a day for a week" trigger applies to approvals and takedowns.
 - **Account name vs. display name:** the header still shows E01's `User.name`, while the page
   shows `displayName`. The two may differ, and that is intended.
-- Q1–Q11 were decided by the product owner; Q12 is flagged ⚠. No repository rule is violated: E01 primitives
+- Q1–Q12 were decided by the product owner. No repository rule is violated: E01 primitives
   only, no new dependency, no new env var, the frontend uses Tailwind utilities only.
 
 ## 📝 Decisions in play
@@ -684,14 +699,16 @@ passes" cases) and S01's unit tests for the invite page, the `/mentor` line and 
   takedown is a manual CLI action logged in the shared note (Q6).
 - **D26** (third-party code) does not apply: no session content here.
 - Superseded: R17/D18's window start (by D31) and the matching E02-S01 sections. Approver: the
-  product owner, who decided Q1–Q11 on 2026-12-01 (lesson `product-owner-approves-decisions`).
+  product owner, who decided Q1–Q12 on 2026-12-01 (lesson `product-owner-approves-decisions`).
 
 ## 📝 Migration & Backward Compatibility
 
 - One forward migration adds `mentor_profile` with its checks, the unique `user` and the
   cascade FK, and the nullable `mentor_invitation.publish_window_started_at` with its check, plus
   the snapshot. It is additive; existing accepted invitations (if S01 has been used) get null,
-  that is "window not started", and the founders start them by approving those mentors' profiles. E01/S01 tables, exports, guards, scripts and env
+  that is "window not started", and the founders start them by approving those mentors' profiles.
+  Any of them accepted more than 14 days before deployment count as D18 misses under Q12; S01's
+  release gate means batch 1 is not sent before this ships, so no such rows are expected. E01/S01 tables, exports, guards, scripts and env
   vars are untouched. The new service registration, policy and audit actions are additive.
 - Verify migrate/down/migrate on a throwaway PostgreSQL with E01 applied: the table and checks
   disappear and return; E01 data survives. Once profiles exist, the rollback is a forward
@@ -783,7 +800,9 @@ one journal `.ai/runs/<start-date>-mentor-profile-impl.md`.
    summary change per "E02-S01 impact"; the characterized tests are updated to the MODIFIED
    scenarios. Unit tests: no window before approval, stamp at first approval, never reset by
    delete/recreate or a second approval, stamp at acceptance for an already-approved profile, CLI
-   mentors untouched, latest-invitation choice, "window not started" display and count (Q12).
+   mentors untouched, latest-invitation choice, "window not started" display and the Q12 rule at
+   D + 13 (in time), D + 14 (miss), a window started on D + 14 (miss) and D + 13 (not a miss),
+   and stickiness after a late approval, with both reasons (no profile, awaiting approval).
    Integration: approval rollback leaves neither stamp; approve and a concurrent idempotent accept
    serialize on the invitation lock without deadlock; E2E accept → save → approve → `/mentor` and
    `/backend/invitations` show approval + 14 days.
