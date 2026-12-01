@@ -43,3 +43,6 @@ Don't duplicate: if a lesson already exists, update it instead.
 
 - [2026-12-01-webhook-observation-fences](lessons/2026-12-01-webhook-observation-fences.md) — fence observations with a transactional revision and refetch on conflict; lifecycle no-ops cannot prove remote writes
 - [2026-12-01-review-fixes-hide-product-choices](lessons/2026-12-01-review-fixes-hide-product-choices.md) — surface review fixes that change runbooks, delays, retention or forever-table shape to the product owner; sum every timeout and lock wait into a stated budget
+- [2026-12-01-lifecycle-write-order-vs-checks](lessons/2026-12-01-lifecycle-write-order-vs-checks.md) — write columns the old state forbids after a transition and columns the new state requires before it; freeze inputs once an external create may have run
+- [2026-12-01-connect-reset-and-readiness](lessons/2026-12-01-connect-reset-and-readiness.md) — fence reset eligibility and deletion phases, preserve early-webhook state, serialize D18 writes and use fixed backfill cutoffs
+- [2026-12-01-verify-vendor-facts-behind-decisions](lessons/2026-12-01-verify-vendor-facts-behind-decisions.md) — link the vendor doc behind any decision rationale; unverifiable vendor facts become pre-live gates; irreversible vendor parameters get a test-mode smoke gate

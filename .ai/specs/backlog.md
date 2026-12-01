@@ -45,7 +45,8 @@ E01 Q6a's original four-primitive follow-up was split by the product owner's dom
   #20's spec lifts the guard. No payment execution, concrete lifecycle or handler is delivered.
   Its revision fence guards overlapping remote observations; #18 owns the first real-handler
   database race/failure tests. #20/#22 own recoverable external operations and payout execution;
-  Connect does not change S03’s existing D18 predicate/stamps.
+  Connect originally left S03’s D18 predicate/stamps unchanged; onboarding Q12 explicitly
+  supersedes only the payout-blocked clause, preserving existing stamps and all other D18 rules.
   Post-review product-owner decisions (Q8–Q13): #18 also owes a `payments:connect -- refresh`
   reconcile CLI, a backfill of earlier ignored account events and friendly copy for exhausted
   fence retries. #20 reassesses per-object fencing and the hosting timeout before live mode.
@@ -61,4 +62,18 @@ E01 Q6a's original four-primitive follow-up was split by the product owner's dom
   The three S03 implementation phases are internal checkpoints in one release, so recording
   is active before offers are usable in production.
   Batch 1 is sent only once E02-S02, E02-S03 and E03-S02 (#20) are live (S03 Q15); Connect (#18)
-  is not part of that gate.
+  completion is not part of that gate; #20’s existing dependency on #18 still requires
+  its amended bookability implementation before batch 1.
+- [Stripe Connect onboarding](2026-12-01-stripe-connect-onboarding.md) (E02-S04 #18, folds in
+  #28): needs E01 Phase 2/4, S02, S03 and both payments-foundation phases. Express accounts,
+  hosted onboarding, EEA + UK only; `ready` = transfers active, payouts enabled, nothing past due.
+  Fulfils payments-foundation contract 7 (refresh CLI, `refresh --all` backfill, real-DB proofs).
+  Amends S03: `unsupported`/`rejected` payout accounts make a mentor non-bookable (stamps kept).
+  Owes #20: evaluate the full `isBookable` (incl. payout-blocked) at booking. Owes #22:
+  `ConnectReadiness` plus the actual held/not-sent payout test (#18 AC2 moves into #22's
+  acceptance criteria and #18 closes when its phases ship, Q23).
+  #20’s existing #18 dependency ships the amended predicate before batch 1; onboarding completion
+  is optional. Epic #9's "with Connect onboarding" outcome is tracker drift (not edited).
+  Pre-live: DAC7/tax with the accountant next to domain-foundation Q11, and Stripe-confirmed
+  cross-border/FX payout pricing for the PL platform (Q18). `full` service agreement for every
+  country (Q17).
