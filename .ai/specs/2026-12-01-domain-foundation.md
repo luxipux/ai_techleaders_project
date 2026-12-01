@@ -1,7 +1,9 @@
 # Domain foundation: Money and versioned operator settings (prerequisite of E02-S03)
 
-Status: draft (2026-12-01): product owner answered Q1–Q6 (all recommended options); fresh-context
-review (3 High, 11 Medium, 8 Low) applied; design-only; Phase 2 blocked on E01 (see Dependencies)
+Status: ready (2026-12-01, technical review and corrections): product owner answered Q1–Q6
+(all recommended options); design-only; Phase 1 may start; Phase 2 blocked on E01 (see Dependencies).
+Review: `.ai/analysis/pre-implement-2026-12-01-domain-foundation.md` records the initial no-go,
+severity-ranked findings, fixes and remaining implementation gates; this is not an implementation.
 Issues: owed by #8 (E01, follow-up Q6a); consumed by #17 (E02-S03) first, then #20, #22, #25
 Source: `.ai/specs/product-brief.md` (R08/D09, R10/D11, R21/D28, R18/D19, R01), `.ai/specs/backlog.md`
 Extends: `.ai/specs/2026-11-27-accounts-and-access.md` (its Q6a follow-up; reuses `Clock`, `AuditLog` + `AUDIT_RETENTION`, the CLI pattern of `user:role`, core errors)
@@ -28,7 +30,7 @@ at booking time (#22 AC2).
 |---|---|---|
 | Q1 | Split the four Q6a primitives? | **Split.** This spec covers Money and versioned settings, which are all that E02-S03 needs. The lifecycle helper and webhook idempotency move to a `payments-foundation` spec, due before E02-S04 (#18), the first story with Stripe webhooks. |
 | Q2 | Price granularity | **Whole PLN**, stored as integer grosze. 20% of a whole-PLN price is always a whole number of grosze. |
-| Q3 | What a price means | **The mentor's price is the total the mentee pays.** The fee comes out of it, and the mentor receives price − fee (#22 AC1). VAT/tax treatment is out of scope for 1.0 and is a release risk before the paid launch (#20); see Risks. |
+| Q3 | What a price means | **The mentor's price is the total the mentee pays.** The fee comes out of it, and the mentor receives price − fee (#22 AC1). VAT/tax calculations are outside this foundation; required gross-price labelling/tax treatment must be settled before the paid 1.0 launch (#20); see Risks. |
 | Q4 | Change surface | **The migration seeds the R21/R10 values; an operator CLI shows and changes them.** It follows E01's `user:role` pattern and writes an audit event. E05-S01 (#25) may add a `/backend` screen on the same service. The command is named `operator:settings` to match `user:role` and `mentor:profile`. |
 | Q5 | Bounds narrowed below a saved price | **The saved price stays valid and bookable.** The mentor sees an "outside current bounds" notice and must bring the price inside on their next save. Changing bounds never takes a mentor offline. |
 | Q6 | When changes take effect | **Immediately**, for the next price save or booking. There are no scheduled future versions. |
@@ -64,16 +66,22 @@ at booking time (#22 AC2).
 
 ## 📝 Prior spec drift
 
-- `.ai/specs/2026-11-27-accounts-and-access.md`, header "Follow-up spec (owed, Q6a)". It names four
-  primitives for `domain-foundation`. This spec delivers two of them (Q1). The prior spec's text
-  stays as the historical record (no supersession: it describes no behavior). The remaining two are
-  owed by `payments-foundation`.
+- E01's Q6a originally named four primitives due before E02-S03. Q1 explicitly revises that
+  delivery split: Money and settings here before #17; lifecycle helper and webhook idempotency
+  in `payments-foundation` before #18/#20. E01's live follow-up and the backlog dependency notes
+  link this split. The historical Q6a decision remains recorded; no access behavior is superseded.
 - The same spec's `Clock`, `AuditLog` and CLI pattern are **specified but not implemented**. Code
   today has only `packages/core/src/errors.ts` (`AppError`, `NotFoundError`, `ValidationError`) and an
   empty entity registry (`packages/db/src/entities/index.ts`). This spec designs against the E01
   contracts and gates Phase 2 on their implementation (Dependencies).
 
 ## 📝 Proposed Solution
+
+**Scope:** Money, pure pricing rules, versioned bounds/fee, the settings CLI and its audit.
+**Non-goals:** booking/Checkout entities, payment state transitions, lifecycle helpers, webhook
+deduplication, Stripe calls, refund records and payout execution. Consumer monetary invariants
+below constrain later specs; their implementation and integration tests stay with #20/#22 and
+`payments-foundation`. E05 UI and the manual shared-note process stay with #25.
 
 1. **`Money` in `core`.** An immutable plain object `{ amountMinor, currency }` with pure
    functions. Integers only, no floats in storage or arithmetic. It is a plain serializable object,
@@ -151,7 +159,9 @@ contains no I/O.
 | `app/src/server/access/audit-log.ts` (E01) | new `AuditAction` `operator_settings.changed`, retention `forever` |
 | `app/src/cli/operator-settings.ts` | CLI: `export async function main(argv, deps): Promise<number>` with `deps = { openService, closeOrm, out, err, osUser }`, plus a minimal bootstrap that sets `process.exitCode`; `package.json` script `operator:settings` in the app and a root delegate (`-w @devmentor/app`), as E01 does for `user:role` |
 
-No new dependencies, and no change to `next.config.ts`.
+No new libraries beyond E01's runtime prerequisites (`tsx` and the root-env loader's runtime
+`@next/env` dependency), and no change to `next.config.ts`. If the CLI precedes E01 Phase 4,
+add `tsx` as an app runtime dependency and verify `npm ci --omit=dev`, as E01 requires.
 
 ### `Money` (`@devmentor/core/money`)
 
@@ -160,15 +170,15 @@ export type Currency = "PLN";                          // closed union: a new cu
 export interface Money { readonly amountMinor: number; readonly currency: Currency }
 export type MoneyRange = { readonly min: Money; readonly max: Money }   // inclusive
 
-money(amountMinor: number, currency?: Currency): Money // safe, non-negative integer, else RangeError
+money(amountMinor: number, currency?: Currency): Money // amount guard: RangeError; unsupported currency: TypeError
 pln(wholeZloty: number): Money                         // pln(90) → { amountMinor: 9000, currency: "PLN" }; non-integer → RangeError
 parseWholePln(input: string): Money                    // user input; InvalidAmountError unless /^\d{1,7}$/ after trim
 isWholeUnits(m): boolean                               // amountMinor % 100 === 0
 add(a, b) / subtract(a, b): Money                      // same currency or TypeError; negative result → RangeError
 compare(a, b): -1 | 0 | 1; equals(a, b): boolean
 inRange(m, range): boolean                             // min <= m <= max
-percentOf(m, basisPoints): Money                       // basisPoints: safe non-negative integer, else RangeError; round half up, integer maths
-splitFee(price, feeBasisPoints): { fee: Money; payout: Money }  // fee = percentOf; payout = price − fee
+percentOf(m, basisPoints): Money                       // safe non-negative integer bp; exact integer round half up
+splitFee(price, feeBasisPoints): { fee: Money; payout: Money }  // integer bp 0–10,000; fee = percentOf; payout = price − fee
 formatMoney(m): string                                 // en-GB, currency code: "PLN 1,200", "PLN 149.50" (U+00A0 after "PLN")
 ```
 
@@ -176,18 +186,28 @@ formatMoney(m): string                                 // en-GB, currency code: 
   whole amount in PLN, e.g. 150"). Core's `ValidationError` hard-codes its code, so domain codes
   use `AppError` subclasses. Programming errors stay `RangeError`/`TypeError`.
 - **Invariants:**
-  - `amountMinor` is a safe, non-negative integer, and every `Money` is frozen.
-  - `percentOf` checks `amountMinor * basisPoints` is a safe integer, else `RangeError`. At PLN
-    100,000 and 9,999 bp the product is about 1e11, far below 2^53.
-  - `splitFee(p).fee + splitFee(p).payout === p` always holds.
-- **1.0 scope:** no negative amounts. Refunds and adjustments in E03 are their own records with
-  positive amounts and a direction. If a signed amount is ever needed, it is a new type, not a
-  relaxed invariant.
+  - Constructors return frozen objects. All public helpers validate structural inputs at runtime:
+    safe non-negative integer amounts (`RangeError`), currency exactly PLN (`TypeError`). A
+    TypeScript interface alone cannot validate hydrated JSON. `inRange` rejects reversed bounds
+    with `RangeError`; currency guards apply to comparisons and ranges too.
+  - Arithmetic uses exact integer intermediates (`bigint` internally). `percentOf` computes
+    `(BigInt(amountMinor) * BigInt(basisPoints) + 5000n) / 10000n`; guard the result against
+    `Number.MAX_SAFE_INTEGER` before converting to number. `pln` and `add` likewise guard exact
+    results. Never perform an unsafe number product or add 5000 to an unchecked number product.
+    Bigints do not escape the helper: Money remains serializable number-valued data.
+  - `splitFee` rejects fractional/negative bp or bp above 10,000 with `RangeError` before
+    arithmetic (the operator settings cap is separately 9,999). For valid inputs,
+    `fee.amountMinor + payout.amountMinor === price.amountMinor` and neither part is negative.
+- **1.0 scope:** no signed Money. Refund/adjustment representation belongs to payment specs;
+  this spec adds no refund records or financial lifecycle contract.
 - **Rounding rule (fee):** round half up to the grosz, and the mentor gets the remainder. With
   whole-PLN prices (Q2) and whole-percent fees the fee is always exact. The rule only matters for
   fractional-percent fees, such as 17.5% of PLN 149 = 26.075 → PLN 26.08.
-- `formatMoney` prints decimals only when the amount has grosze. The UI is English (S02 copy), so
-  the locale is fixed and not taken from the request.
+- `formatMoney` groups the exact integer złoty quotient and pads the integer grosze remainder
+  to two digits; never format `amountMinor / 100` as a floating amount. It prints decimals only
+  for a nonzero remainder. `money(Number.MAX_SAFE_INTEGER)` must print
+  `PLN\u00a090,071,992,547,409.91`. English grouping and U+00A0 after PLN are fixed, not request-derived.
+  All monetary CLI/error copy uses that same U+00A0; examples below visually show the space.
 
 ### Pricing rules (`app/src/domain/pricing.ts`)
 
@@ -222,11 +242,19 @@ class PriceOutOfBoundsError extends AppError               // code "price_out_of
    - Code that *reads* a stored price for display, listing or booking MUST NOT reject it because
      it is outside the current bounds. It may use `isPriceWithinBounds` to show the mentor an
      "outside current bounds" notice.
-   - A save validates every price it writes. E02-S03 decides whether its form always writes both
-     prices together, which R21 implies.
+   - A save validates every price it writes. R21 requires both duration prices before publishing
+     a bookable mentor. E02-S03 owns form write granularity and that publication gate.
 2. **Snapshot at booking (#22 AC2).**
-   - The booking (E03-S02) stores `priceMinor`, the `feeBasisPoints` in force, and
-     `operatorSettingsVersion` (FK to the integer primary key `version`) **at creation**.
+   - E03-S02 must persist one immutable monetary snapshot before creating Checkout: `priceMinor`,
+     PLN currency, `feeBasisPoints` from one `current()` result, and `operatorSettingsVersion`
+     (FK to `version`). The copied fee must equal the referenced version's fee. That snapshot's
+     settings read is the observation point: changes committed before it apply; overlapping
+     changes committed after it do not alter it. The total shown immediately before payment
+     and the amount sent to Stripe must equal this snapshot.
+   - Payment confirmation, retries of the same Checkout and payout preserve the snapshot;
+     do not read a new fee when the payment webhook arrives. #20 owns pending/confirmed states,
+     quote expiry and fresh attempts, and must explicitly map their monetary snapshot lifetime
+     to #22 AC2. This spec implements none of those states or Stripe operations.
    - Fee and payout (E03-S04) are always `splitFee(booking price, booking feeBasisPoints)`. Never
      read `current()` after the booking is created.
 3. **Single writer.**
@@ -237,7 +265,10 @@ class PriceOutOfBoundsError extends AppError               // code "price_out_of
 4. **No caching across requests.**
    - `current()` is one indexed single-row query per call. A per-process cache would let one
      instance accept a price under bounds another instance already narrowed.
-   - Within one request, callers pass the loaded `OperatorSettings` along instead of re-reading.
+   - Within one operation, callers pass the loaded `OperatorSettings` along. A price write or
+     new monetary snapshot must load it at that operation's observation point, never reuse a
+     settings result from earlier display work in the same request. Queries must bypass stale
+     ORM identity-map results (a fresh scalar projection/refresh), not just avoid process caches.
 
 ### `OperatorSettingsService` (scoped; `Pick<Cradle, "em" | "clock" | "auditLog">`)
 
@@ -247,27 +278,47 @@ class PriceOutOfBoundsError extends AppError               // code "price_out_of
     `settings_missing`, 500). Callers fail closed and save no price.
 - *No `get(version)` yet:* bookings copy the values they need. E03 adds a lookup with its first
   consumer.
-- **`history({ limit = 20 }): Promise<OperatorSettingsVersionView[]>`**
-  - Newest first, `limit` capped at 100.
+- **`history(by: SettingsChanger, { limit = 20 } = {}): Promise<OperatorSettingsVersionView[]>`**
+  - Apply the same user/CLI authorization as `change()` before reading operator identifiers or
+    reasons. `current()` exposes only the public pricing projection. CLI `show` uses
+    `history(by, { limit: 1 })` to obtain author/reason; an empty result is `SettingsMissingError`.
+  - Newest first; limit must be a positive safe integer, capped at 100 by the service (invalid
+    values → `SettingsValidationError` with `limit`). CLI syntax restricts it to 1–100.
   - Each view adds `changedBy` and `reason` to the settings fields. `changedBy` is
     `changedByLabel` for `system` and `cli:<osUser>`, and `user:<changedByUserId>` for user
     actors.
-- **`change(by, { expectedVersion, patch, reason }): Promise<{ status: "changed" | "unchanged"; settings }>`**
-  - Runs in one explicit transaction (`em.transactional`):
+- **`change(by, { expectedVersion, patch, reason }): Promise<SettingsChangeResult>`**
+  - `SettingsChanges = Partial<Record<"price25MinMinor" | "price25MaxMinor" |
+    "price50MinMinor" | "price50MaxMinor" | "feeBasisPoints", readonly [number, number]>>`.
+    Result is `{ status: "changed"; settings: OperatorSettings; fromVersion: number;
+    changes: SettingsChanges } | { status: "unchanged"; settings: OperatorSettings }`.
+    The CLI renders before/after lines from the committed result's changes, without a second
+    settings lookup that could race; field order is 25 min, 50 min, fee, skipping unchanged fields.
+  - Runs in one explicit READ COMMITTED transaction (`em.transactional`). All settings queries,
+    insert and flush use the callback's transactional EM. Bind `AuditLog` to that same EM/unit
+    of work using E01's transaction composition; an audit log on another fork is forbidden.
     0. **Authorize.** A `user` changer must hold the permission `operator.settings`, else
-       `ForbiddenError`; this spec adds that permission (operator only) to E01's `permissions.ts`.
+       `ForbiddenError`; use E01's `hasPermission`, and add that permission (operator only) to
+       E01's `permissions.ts`. The user actor comes from `CurrentActor.get()`/the guarded adapter,
+       never a client-supplied user id or permission set.
        A `cli` changer is trusted: shell access is the operator boundary (D19).
-    1. Read the latest row. If its version ≠ `expectedVersion`, throw
+    1. Validate `expectedVersion` as an integer in 1–2,147,483,647; patch must be a nonempty
+       object with only `price25`, `price50`, `feeBasisPoints` (no undefined/null entries);
+       each range must have exactly `min` and `max` Money values with currency PLN.
+       Invalid shape → `SettingsValidationError` before any write. Read the latest row; no
+       row → `SettingsMissingError`. If its version ≠ `expectedVersion`, throw
        `SettingsChangedError(expectedVersion, currentVersion)`.
     2. Merge `patch` (any of `price25`, `price50`, `feeBasisPoints`) onto the latest values.
     3. Validate with `settings-rules.ts`. Failure throws `SettingsValidationError` (`AppError`, code
-       `invalid_settings`, 400) carrying `fieldErrors: Partial<Record<"price25" | "price50" | "feeBasisPoints" | "reason", string[]>>`.
+       `invalid_settings`, 400) carrying `fieldErrors: Partial<Record<"price25" | "price50" | "feeBasisPoints" | "reason" | "expectedVersion" | "patch" | "limit" | "actor", string[]>>`.
        This is the `ActionResult` shape, so E05-S01's form reuses it. Messages are complete
        sentences that name the duration, e.g. `price25: ["25 min: minimum must not exceed
        maximum"]`. The CLI prints each message on its own line.
     4. If the merged values equal the latest values, return `unchanged`. Nothing is written and no
        audit event is recorded (idempotent like `user:role`).
-    5. Insert version `latest + 1` with `effectiveFrom = clock.now()` and the trimmed `reason`.
+    5. If latest is 2,147,483,647, reject an actual change with `SettingsValidationError`
+       (`expectedVersion`: "Settings version limit reached"); a validated no-op still succeeds.
+       Insert version `latest + 1` with `effectiveFrom = clock.now()` and the normalized `reason`.
        From `by`: `changedByLabel` is `user` or `cli:<osUser>` (E01's `actorLabel` vocabulary),
        and `changedByUserId` is set for user changers only.
     6. Record `AuditLog.record({ actor: by, action: "operator_settings.changed", subject: { type: "operator_settings", id: String(newVersion) }, data: { fromVersion, toVersion, changes } })`.
@@ -276,12 +327,17 @@ class PriceOutOfBoundsError extends AppError               // code "price_out_of
        integers, and carries no reason text and no PII.
   - **Race:** two transactions with the same expected version both pass step 1. The
     primary key on `version` rejects the second insert (PostgreSQL 23505, raised once the first
-    commits). The service maps that violation to `SettingsChangedError`. There is no retry: the operator must re-read what they
-    are changing.
-  - `by: SettingsChanger = { kind: "user"; userId: string; permissions: ReadonlySet<Permission> } | { kind: "cli"; osUser: string }`.
-    The CLI variant is E01's `RoleService` `by`, and the user variant follows E02-S01's
-    `{ kind: "user", userId }` plus the actor's permissions. Anonymous actors are not
-    representable.
+    commits). Map only SQLSTATE 23505 on the named settings PK
+    `operator_settings_version_pkey`; unrelated uniqueness/DB/audit errors propagate. Catch
+    outside `em.transactional`, after rollback, then query the latest committed version on a
+    clean fork to populate `SettingsChangedError.currentVersion`. Never query an aborted
+    transaction or reuse its managed failed insert. If that read fails, propagate its DB error.
+    There is no automatic retry. A no-op is linearized at its latest-row read and need not wait
+    for a concurrently uncommitted insert.
+  - `SettingsChanger = Extract<Actor, { kind: "user" }> | { kind: "cli"; osUser: string }`:
+    reuse E01's full Actor user branch (compatible with `AuditLog`), plus its trusted CLI
+    actor. Anonymous/system changers are not accepted. Validate CLI usernames as nonempty
+    control-free strings; user ids must be UUIDs. Map malformed actors to `invalid_settings`.
 - **Errors** (`settings-errors.ts`, all `AppError`):
   - `SettingsChangedError`: code `settings_changed`, 409, carrying `expectedVersion` and
     `currentVersion`. Message: "Settings changed since version N; run show and retry".
@@ -289,13 +345,15 @@ class PriceOutOfBoundsError extends AppError               // code "price_out_of
   - `SettingsMissingError`: code `settings_missing`, 500.
   - E01's `ConflictError` and core's `ValidationError` hard-code their codes, so these are `AppError`
     subclasses.
-- **Validation rules** (`settings-rules.ts`), mirrored by DB checks:
+- **Validation rules** (`settings-rules.ts`), with stored-value invariants mirrored by DB checks:
   - Each bound is whole PLN, with `PLN 1 ≤ min ≤ max ≤ PLN 100,000`. The PLN 100,000 cap is
     technical (fat-finger guard and integer safety), not a product limit.
   - `feeBasisPoints` is an integer with `0 ≤ fee ≤ 9,999` (below 100%).
-  - `reason` is required: 1–500 characters after trimming, with control characters other than
-    newline rejected. The CLI prints the guidance "Do not include personal data".
-- **Fee display** (`settings-format.ts`): basis points / 100 with up to 2 decimals and no trailing
+  - `reason` is required: normalize CRLF to LF, trim ASCII spaces and LF at both ends, then
+    require 1–500 Unicode code points (matching PostgreSQL `char_length`). Reject C0 controls
+    other than LF, DEL and C1 controls. The stored text must already be normalized. The CLI
+    prints the guidance "Do not include personal data"; newline/quotes remain plain text.
+- **Fee display** (`settings-format.ts`): integer quotient/remainder by 100, with up to 2 decimals and no trailing
   zeros. 2000 → "20%", 1750 → "17.5%", 1755 → "17.55%". A change line reads
   "Fee: 20% → 18%", and a bounds line "25 min: PLN 90 – PLN 600 → PLN 100 – PLN 600".
 - **Registration:** in `Cradle` as `operatorSettings: OperatorSettingsService`, `.scoped()`.
@@ -304,7 +362,15 @@ class PriceOutOfBoundsError extends AppError               // code "price_out_of
 
 | Entity (table) | Fields | Constraints / notes |
 |---|---|---|
-| `OperatorSettingsVersion` (`operator_settings_version`) | `version` int **PK** (assigned by the service as latest + 1, not a sequence); `effectiveFrom` timestamptz (from `Clock`); `currency` text; `price25MinMinor`, `price25MaxMinor`, `price50MinMinor`, `price50MaxMinor` int; `feeBasisPoints` int; `changedByUserId` uuid?; `changedByLabel` text; `reason` text | **No `baseProperties`:** the table is append-only, so `updatedAt` has no meaning and `effectiveFrom` is the creation instant. There is no uuid `id`: bookings reference the integer `version` directly. Checks: `version >= 1`; `currency = 'PLN'`; each amount `% 100 = 0` and between 100 and 10,000,000; `min <= max` per duration; `fee_basis_points between 0 and 9999`; `char_length(reason) between 1 and 500`; `changed_by_label in ('system','user') or changed_by_label like 'cli:%'`. No FK on `changedByUserId`, like E01's `AuditEvent`: history survives user deletion. |
+| `OperatorSettingsVersion` (`operator_settings_version`) | `version` int **PK**, constraint `operator_settings_version_pkey` (assigned as latest + 1, not a sequence); `effectiveFrom` timestamptz (from `Clock`); `currency` text; `price25MinMinor`, `price25MaxMinor`, `price50MinMinor`, `price50MaxMinor` int; `feeBasisPoints` int; `changedByUserId` uuid nullable; `changedByLabel` text; `reason` text; all other columns NOT NULL | **No `baseProperties`:** append-only, so no `updatedAt`; `effectiveFrom` is the informational insertion timestamp, not commit time. No uuid `id`: bookings reference `version`. Checks: `version >= 1`; `currency = 'PLN'`; each amount `% 100 = 0` and between 100 and 10,000,000; `min <= max` per duration; fee between 0 and 9999; reason checks below; label is `system`, `user` or `cli:` with a nonempty control-free suffix; `(changed_by_label = 'user') = (changed_by_user_id IS NOT NULL)`. No user FK: history survives user deletion. |
+
+Stored reason checks: `char_length(reason) BETWEEN 1 AND 500`,
+`reason = btrim(reason, E' \n')`, and
+`reason !~ U&'[\0001-\0009\000B-\001F\007F-\009F]'` (PostgreSQL text already rejects NUL).
+CLI labels reject LF too, using `changed_by_label !~ U&'[\0001-\001F\007F-\009F]'`.
+These are SQL literals; escape their backslashes only when embedding them in JavaScript source.
+Unit metadata tests and direct-SQL e2e cases must prove
+empty/space-only, CR, tab, ESC, DEL/C1 rejection and the 500/501-code-point boundaries.
 
 - **Migration** (`npm run db:migration:create -- --name operator-settings`). Generate it from the
   entity, then add by hand, after review:
@@ -317,7 +383,8 @@ class PriceOutOfBoundsError extends AppError               // code "price_out_of
   3. **Seed version 1 (hand-written):** `(1, now(), 'PLN', 9000, 60000, 18000, 120000, 2000, null, 'system', 'Initial values: R21/D28 bounds, R10/D11 fee')`.
      `system` is E01's label for non-human actors. The seed writes no audit event: the migration
      is its own record.
-  - `down()` drops the trigger, the function and the table.
+  - `down()` drops the table's triggers, then the function and table. Before generating the
+    migration, verify the installed MikroORM 7 checks/PK metadata and the emitted constraint name.
   - This is a new, unshared migration, so adding SQL by hand is allowed by AGENTS.md. Triggers are
     not part of the MikroORM snapshot, so `db:schema:check` ignores them. The e2e test is what
     proves they exist.
@@ -355,6 +422,14 @@ boundary (D19). `settings-args.ts` parses the `<min>-<max>` shape itself (`/^\d{
 after trimming, the same digit rule as `parseWholePln`) and reports CLI-specific messages, e.g.
 "Enter whole PLN amounts, e.g. 180-1200".
 
+`--fee` grammar after trim is ASCII `^\d{1,2}(?:\.\d{1,2})?%?$`; compute bp from integer
+whole and fraction digit strings (right-pad the fraction to two digits). Never use
+`Number(decimal) * 100` or `parseFloat`. `0.07` → 7, `17.55` → 1755, `99.99%` → 9999;
+signs, exponent syntax, comma decimals, `.5`, trailing dots, excess precision and 100 are invalid.
+`--expect-version` accepts ASCII integer digits only, within the int PK range. Service validation
+is authoritative even when an adapter bypasses CLI parsing. Database errors print a generic
+failure, never raw SQL or a credential-bearing connection string.
+
 | Command | Arguments | Output / exit |
 |---|---|---|
 | `show` | — | exit 0. Prints `Version 3 (effective 2026-12-04 10:15 UTC, by cli:oliwia)`, then `25 min: PLN 90 – PLN 600`, `50 min: PLN 180 – PLN 1,200`, `Fee: 20%` and the reason. Exit 1 with `settings_missing` when no row exists. |
@@ -388,6 +463,10 @@ change creates the next version, effective immediately, and records the audit ev
 ##### Scenario: Change the fee
 - WHEN the current version is 1 and a founder runs `set --expect-version 1 --fee 18 --reason "Launch promo"`
 - THEN it prints "Changed: version 1 → 2" and "Fee: 20% → 18%", `show` prints version 2 with fee 18% and unchanged bounds, and one audit event records fee basis points 2000 → 1800
+
+##### Scenario: Change the bounds
+- WHEN the current 25-minute bounds are PLN 90–600 and a founder sets `--price-25 100-650` with the current expected version and a valid reason
+- THEN the CLI prints the old/new bounds, the next version has 10000/65000 minor units with unchanged 50-minute bounds/fee, and exactly one audit event records only the changed bound columns
 
 ##### Scenario: Identical values
 - WHEN a founder sets values equal to the current version
@@ -424,7 +503,7 @@ The system SHALL keep every settings version unchanged and list them newest firs
 - THEN it prints versions 3, 2, 1 with their values, author labels and reasons
 
 ##### Scenario: Direct modification
-- WHEN any database client runs UPDATE, DELETE or TRUNCATE on `operator_settings_version`
+- WHEN a database client runs normal UPDATE, DELETE or TRUNCATE with the append-only triggers enabled
 - THEN PostgreSQL rejects it with "operator_settings_version is append-only"
 
 ## 📝 Requirement traceability
@@ -433,26 +512,37 @@ The system SHALL keep every settings version unchanged and list them newest firs
 |---|---|---|
 | #17 AC1 (prices PLN 90–600 / 180–1,200 saved) | seeded bounds, `assertPriceWithinBounds`, `formatMoney` | E02-S03 form and page |
 | #17 AC2 (outside → rejected with the allowed range) | `PriceOutOfBoundsError` message with the range | E02-S03 maps it to `ActionResult` field errors |
+| #17 AC3/AC4 (25/50-minute slots, two-hour booking minimum) | duration constants only; no slot/time enforcement | E02-S03/#20, not delivered here |
+| #20 AC1–AC6 (display, payment outcomes, timing, notice, ownership) | Money and the monetary snapshot contract only | E03-S02; no paid-booking or access criterion completed here |
 | #22 AC1 (20% kept, rest paid out) | `splitFee`, seeded 2000 bp | E03-S04 |
 | #22 AC2 (fee change applies to new bookings only) | versions + snapshot contract | E03-S02 snapshot columns, E03-S04 |
+| #22 AC3/AC4 (Connect hold, forfeited cancellation split) | pure split helper only, including the stored fee for forfeiture | E03-S04 and payments-foundation; no transfers/cancellation states here |
 | #25 AC1/AC2 (operator changes bounds and fee) | `change()` + CLI | E05-S01 may add a `/backend` screen |
-| #25 AC3 (manual actions in shared note, R18) | CLI changes are in-product and audited, so no note entry is needed | E05-S01 |
+| #25 AC3 (manual actions in shared note, R18) | Not delivered: settings CLI audit covers in-product actions only | E05-S01 retains the shared-note process for manual/outside-product actions; do not close #25 as fully satisfied |
+
+Local exit oracles: Phase 1 steps 1–2 cover Money and pricing contracts; Phase 2 step 4 covers
+service validation/authorization, step 5 covers CLI syntax/output/lifecycle, and step 6 covers
+every settings Delta, real constraints, rollback and races. Consumer tests remain explicitly
+owed: #17 save at both inclusive edges and after a bounds change; Q5 stored-price notice and
+booking acceptance; #20 display/Stripe amount equals snapshot despite mentor/fee edits;
+#22 old/new snapshots split independently and forfeiture uses the same stored fee;
+#25 manual-action shared-note evidence. This foundation does not claim those tests have run.
 
 ## 📝 Edge Cases & Failure Scenarios
 
 | Case | Behavior |
 |---|---|
 | Bounds narrowed below a mentor's saved price (Q5) | The price stays stored, shown and bookable at its value. E02-S03 shows the mentor an "outside current bounds" notice whose amounts come from `formatMoney` (E02-S03 owns the copy). The next save of that price must be inside. |
-| Mentor saves a price while a founder changes bounds | The save reads `current()` in its own transaction. If the change commits first, the new bounds apply. If the save commits first, its price is valid under the old bounds and is then treated per Q5. No lock is needed, because neither outcome is wrong under Q5. |
-| Fee changed between booking and payout | The payout uses the booking's snapshot fee (contract 2). The new fee applies only to bookings created after the change (#22 AC2). |
+| Mentor saves a price while a founder changes bounds | The settings query for that save is its observation point. A change committed before the read applies. A change after the read may commit before the save; the save still uses its observed bounds and Q5 applies afterward. No commit-order guarantee or lock is claimed. #17 tests this overlap by pausing after the old-bounds read. |
+| Fee changed between Checkout creation, confirmation and payout | All use the immutable monetary snapshot (contract 2). A new snapshot read after the change commits uses the new fee; earlier/in-flight snapshots retain the old one. #20/#22 own that integration oracle. |
 | A signed-in user without `operator.settings` reaches `change()` (a future E05 bug) | `ForbiddenError`; nothing is written. The page guard is not the only check. |
 | Settings row missing (migration not applied) | `SettingsMissingError`: price saves fail with a generic error, and the CLI `show` exits 1 with `settings_missing`. No defaults in code mask the missing migration. |
-| Database down during `set` | Exit 1 with a database error, pool closed, nothing written (one transaction). |
+| Database down during `set` | Exit 1 with a generic database failure and pool closed. Before commit, changes roll back; a lost commit acknowledgement may mean the version and audit both committed. Run `show`/`history` before retrying with a new expected version; never claim every connection error guarantees no write. |
 | Audit write fails | The transaction rolls back, so no version exists without its audit event. |
 | Founder sets a fee of 0% | Allowed (promotion). `splitFee` gives fee PLN 0 and payout = price. |
 | Very large bound typo (`--price-50 180-12000`) | Allowed: PLN 12,000 ≤ the PLN 100,000 cap. The CLI prints before/after for the founder to read, and a mistake is corrected by a new version. Mentors who saved a price meanwhile keep it (Q5). |
 | Clock skew between app instances | `effectiveFrom` is informational. Ordering and "current" use `version`, never time. |
-| `reason` with a newline or quote | Stored as is, length-checked, and printed as plain text. The CLI does not interpret it. |
+| `reason` with a newline or quote | Normalize CRLF and trim the specified edge whitespace, then length/control-check; internal LF/quotes are stored and printed as plain text. The CLI does not interpret them. |
 | `parseWholePln("1e3")`, `"0x10"`, `" 90 "`, `"90.00"`, `"-5"`, `"٣٠"` | Only `" 90 "` is accepted (trimmed to 90). The rest fail with `InvalidAmountError`. The pattern is ASCII digits only. |
 
 ## 📝 Risks & Impact Review
@@ -461,9 +551,9 @@ The system SHALL keep every settings version unchanged and list them newest firs
   - Prices are the total the mentee pays, and the fee is taken from it. Whether the platform fee
     or the mentor's share carries VAT, and how the price must be labelled to consumers (gross),
     is unresolved.
-  - This spec stores and displays only the total, so a later VAT breakdown is additive (new
-    fields on the booking). The founders should confirm with an accountant before the first real
-    payment.
+  - This spec stores only the total. The founders must confirm required labels and tax treatment
+    with an accountant before the first real payment; #20's spec must re-check the Money/fee
+    assumptions against that answer rather than assume every tax change is an additive field.
   - Recorded for the E03-S02 spec as a release gate, not a blocker here.
 - **Hard to reverse:** the integer-minor-units representation and the `operator_settings_version`
   table become referenced by bookings (FK). Changing the representation later needs a data
@@ -495,8 +585,13 @@ The system SHALL keep every settings version unchanged and list them newest firs
 | R01 | `SESSION_DURATIONS = [25, 50]` | product owner |
 | R18/D19 | Operator = founders; the CLI is in-product and audited, so no shared-note entry is needed for it | product owner |
 
-The spec supersedes no decision. Q1–Q6 above are design decisions approved by the product owner
-on 2026-12-01.
+No product-brief decision is superseded. Q1–Q6 are design decisions approved by the product
+owner on 2026-12-01; Q1 revises E01's Q6a delivery split and deadline as explicitly recorded.
+
+## 📝 Open questions
+
+None blocking this scope. VAT/gross-price labelling and erasure remain paid/public-launch gates
+in the consuming specs and #32; lifecycle/webhook design is owed separately before #18/#20.
 
 ## 📝 Migration & Backward Compatibility
 
@@ -528,12 +623,18 @@ fully tested; nothing consumes them yet.
    and to `BACKWARD_COMPATIBILITY.md` §1. The tests cover:
    - **constructor guards:** non-integer, negative, unsafe; `pln(1.5)` and `percentOf` with
      fractional or negative basis points throw `RangeError`;
+     unsupported currencies/invalid structural inputs are refused by all public helpers;
    - **arithmetic:** `pln`, `add`, `subtract` (including the negative result);
+     exact safe-result boundaries and overflow for `pln`, `add` and `percentOf`;
    - **comparisons:** `compare`/`equals`/`inRange` at both inclusive edges;
+     reversed ranges fail rather than silently returning false;
    - **`percentOf` rounding:** exact 20%, a half-up case (17.5% of PLN 149 → 2608), zero fee,
-     overflow guard;
-   - **`splitFee`:** the sum invariant over a table of prices × fees;
-   - **`formatMoney`:** whole amounts, amounts with grosze, and the NBSP character;
+     below/above a half grosz (1 grosz × 4999/5000/5001 bp → 0/1/1),
+     `MAX_SAFE_INTEGER` × 10,000 bp remains exact, and an unsafe result is refused;
+   - **`splitFee`:** the sum invariant over a table of prices × fees, including 0/10,000 bp,
+     fractional/negative/10,001 bp rejected, and 9,999 bp near the safe amount boundary;
+   - **`formatMoney`:** whole amounts, amounts with grosze, NBSP, and
+     `MAX_SAFE_INTEGER` → `PLN\u00a090,071,992,547,409.91`;
    - **`parseWholePln`:** the hostile-input table from Edge Cases.
 2. `packages/app/src/domain/session-duration.ts` and `pricing.ts` + tests:
    - bounds lookup per duration;
@@ -567,47 +668,59 @@ Delta scenario passes in integration, and `db:schema:check` is clean.
    - Register `operatorSettings` (`.scoped()`) in `Cradle` and `buildContainer()`.
    - Unit tests (fake `em`/transactional, `fixedClock`, fake `AuditLog`):
      - `current` with and without a row;
-     - `history` default, limit, cap and the `changedBy` rendering for `system`, `cli:` and user;
+     - `history` authorization, default, invalid/fractional/zero limit, cap, and `changedBy`
+       rendering for `system`, `cli:` and user; `show` metadata and empty-history failure;
      - authorization: a user changer without `operator.settings` gets `ForbiddenError` and no
        writes; with it, success with `changedByLabel = user` and `changedByUserId` set;
      - `change` success: row values, `effectiveFrom` from the clock, audit `data.changes` keyed
        by column with only changed columns and no reason;
      - `settings-format`: fee rendering (2000, 1750, 1755, 0) and the change lines;
-     - `change` failures: unchanged no-op (no writes), stale `expectedVersion`, unique-violation
-       mapping, every validation rule at its edges;
-     - audit failure propagates.
+     - `change` failures: unchanged no-op (no writes, valid reason still required), stale
+       `expectedVersion`, targeted PK-violation mapping after rollback and fresh read, unrelated
+       uniqueness propagation, missing settings, version exhaustion, and every validation rule
+       at its edges (unknown/empty patch, invalid range/currency/actor, reason controls and Unicode);
+     - settings and audit use the same transactional EM; audit failure propagates;
+       a connection error after commit is reported without claiming no write.
 5. `app/src/cli/operator-settings.ts` + `settings-args.ts`.
    - Add the `operator:settings` script to the app and a root delegate (`-w @devmentor/app`).
    - Unit tests for argument parsing: each command; missing or duplicate flags; `--fee` forms
-     (`20`, `17.5`, `20%`, `17.555` rejected, `100` rejected); `--price-*` forms; usage text.
+     (`20`, `17.5`, `20%`, `0.07`, `17.55`, `99.99%`, `17.555` rejected, `100` rejected,
+     signs/exponents/comma/trailing dots rejected); `--price-*` forms; version syntax/limits; usage.
    - Unit tests for output formatting of `show`/`history`/`set` and exit codes, with a fake
      service.
    - The CLI is tested through `main(argv, deps)`: exit codes, pool closed on success and failure,
      and `osUser` passed as `cli:<osUser>`. One test covers the bootstrap with a mocked `main`
      setting `process.exitCode`.
-6. `packages/e2e/tests/operator-settings.e2e.ts`. Spawn the CLI with the ephemeral
-   `DATABASE_URL` and assert on stdout, exit codes and rows read with `pg`:
+   - Verify root CLI commands and process termination on a disposable `npm ci --omit=dev` install.
+6. `packages/e2e/tests/operator-settings.e2e.ts`. This suite mutates global settings, so create
+   its own randomly named throwaway database on the injected PostgreSQL server with `pg`, run
+   migrations there, and pass that `DATABASE_URL` to CLI child processes. Do not mutate the
+   app/global-setup database used by parallel browser suites. Assert stdout, exit codes and rows:
    - seeded version 1 values (via `pg`) and `show` output format;
    - fee change → next version, the exact "Changed" and "Fee: a → b" lines, and one audit row;
+   - bounds change → next version with exact minor-unit values, unchanged other fields,
+     before/after CLI line, and an audit diff containing only changed bounds;
    - identical values → no new row;
    - stale `--expect-version`;
    - **deterministic race:** the test opens a `pg` transaction, inserts version N+1 and keeps it
      open. It starts `set --expect-version N`, waits until `pg_stat_activity` shows the CLI blocked
-     on a lock, then commits. It asserts exit 1 with the `settings_changed` message and exactly
+     on that fixture's lock (identify the CLI connection via a test application name), then
+     commits. Bound the wait and clean up/rollback the held transaction and terminate the child
+     on failure. Assert exit 1 with the `settings_changed` message and exactly
      one row N+1. This exercises the real 23505 mapping, not the step-1 check;
    - invalid min > max, and grosze in a bound (`--price-50 180.50-1200`);
    - `history` order;
-   - direct `UPDATE`, `DELETE` and `TRUNCATE` rejected by the triggers.
+   - a temporary audit INSERT failure for `operator_settings.changed` → CLI exit 1,
+     neither the new settings version nor its audit row persists; remove the test trigger in finally;
+   - direct INSERTs violating each DB invariant are rejected, including reasons/labels;
+   - direct `UPDATE`, `DELETE` and `TRUNCATE` rejected by the enabled triggers.
 
    No browser is involved, so there are no page-error assertions.
-   The e2e database is shared across suites and versions cannot be deleted. Assertions are
-   therefore relative:
-   - Check the seeded values by reading version 1 with `pg`, not by assuming it is current.
-   - Take the expected version from `show`.
-   - Restore the seeded values with a final `set` in `afterAll` (the race test's hand-inserted row
-     carries the seeded values, so it needs no restore of its own).
-
-   Later suites (E02-S03) must read the current bounds the same way.
+   The suite starts on an empty migrated database, so the fresh-database Delta checks version 1
+   as current. Later cases take expected versions from `show`; no version deletion/reset.
+   The race's direct INSERT is a privileged test fixture, not an application write. Always close
+   clients/children and drop the suite database in teardown. #17 browser suites retain their
+   original seeded app database and must load settings at each save/snapshot observation point.
 
 ### Phase 3 – Docs and archive
 **Depends on:** Phases 1–2. **Exit:** the docs match the tested behavior.

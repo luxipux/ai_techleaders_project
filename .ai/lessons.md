@@ -34,3 +34,4 @@ Don't duplicate: if a lesson already exists, update it instead.
 
 - [2026-12-01-profile-review-concurrency-and-retention](lessons/2026-12-01-profile-review-concurrency-and-retention.md) — approval fingerprints, latest-record revalidation, retention episodes and separate deadline/outcome evidence
 - [2026-12-01-append-only-and-race-specs](lessons/2026-12-01-append-only-and-race-specs.md) — append-only needs a TRUNCATE trigger too; make race tests deterministic with a held pg transaction; domain error codes need AppError subclasses
+- [2026-12-01-money-spec-observation-points](lessons/2026-12-01-money-spec-observation-points.md) — exact integer money contracts, settings-read observation points, shared transactional EM and isolated settings tests

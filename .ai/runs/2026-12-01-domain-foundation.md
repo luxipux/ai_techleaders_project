@@ -7,7 +7,7 @@ Goals:
 - Build on the E01, E02-S01 and E02-S02 specs; fresh-context review; validation; local commit (no push)
 
 Spec: [2026-12-01-domain-foundation](../specs/2026-12-01-domain-foundation.md)
-Status: in-progress
+Status: done
 
 ---
 
@@ -16,3 +16,9 @@ Status: in-progress
 - Decisions/pitfalls: a fresh-context review found 3 High / 11 Medium / 8 Low issues, all applied: shared-e2e-DB isolation, a deterministic race test, `change()` authorization (`operator.settings`) with an explicit `SettingsChanger` type, `AppError` subclasses for domain codes, a TRUNCATE trigger, `version` as PK, a lint guard for `app/src/domain`, a testable CLI `main`, and the corrected E01 phase gating (`tsx` lands in E01 Phase 4). Lesson added.
 - Verified: lint, typecheck, test:coverage (154 tests, 100%) and build pass; docs-only change.
 - Remaining: product-owner review and the design PR (pushing not authorized in this run); the owed `payments-foundation` spec; implementation (Phase 1 is unblocked, Phase 2 waits for E01).
+
+## 2026-12-01 — Review and local corrections
+- Covers: review against E01 Q6a, backlog and GitHub #17/#20/#22/#25; initial no-go (1 Critical readiness, 4 High, 6 Medium, 2 Low), all 13 findings corrected in the spec and live cross-references; committed review report and lesson. Independent read-only schema/money review included.
+- Decisions/pitfalls: exact integer money/parsing and snapshot observation points; same-EM audit atomicity and targeted post-rollback conflict mapping; full E01 Actor reuse; isolated settings E2E database; #25 manual note stays undelivered here; payments-foundation scope remains separate. No product decision changed.
+- Verified: lint, typecheck, build and test:coverage pass (154 tests, 100% all four metrics); git diff --check and Node assertions for the spec arithmetic examples pass. Docs-only, so no integration/runtime behavior changed or integration test run.
+- Remaining: this requested review/fix/local-commit task is complete; no push. Phase 1 is technically ready, Phase 2 awaits E01; implementation, design publication and payments-foundation are separate future work. Spec stays active, unimplemented.

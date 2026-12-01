@@ -30,3 +30,17 @@ Last filed: 2026-11-27
 | E06 | [#29](https://github.com/luxipux/ai_techleaders_project/issues/29) | Later | — | — | no |
 
 The tracker is the authority. The brief's earlier references to #19 and #25 do not match this tracker: no earlier mapping existed, and all ids above are new.
+
+## Specification prerequisites (2026-12-01)
+
+These supplement the filed story dependencies; they do not mark any issue adopted or completed.
+E01 Q6a's original four-primitive follow-up was split by the product owner's domain-foundation Q1.
+
+- [Domain foundation](2026-12-01-domain-foundation.md): Money and versioned bounds/fee before
+  E02-S03 #17. Phase 1 is independent; Phase 2 needs E01 Phase 2, plus the E01 runtime CLI
+  prerequisites for its CLI step (provided by Phase 4 or added as runtime dependencies).
+- `payments-foundation` (spec owed): lifecycle helper and webhook idempotency before
+  E02-S04 #18 and E03-S02 #20. Domain foundation does not deliver these or payment execution.
+- #20/#22 own immutable pre-Checkout monetary snapshots, payment outcomes and fee/payout tests;
+  #25 consumes the settings service/CLI and retains its manual-action shared-note criterion.
+  Domain foundation alone does not close #17/#20/#22/#25. Tracker bodies were not changed.
