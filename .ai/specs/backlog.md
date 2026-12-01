@@ -43,6 +43,9 @@ E01 Q6a's original four-primitive follow-up was split by the product owner's dom
   `state_transition` history) and Stripe webhook idempotency before E02-S04 #18 and E03-S02 #20.
   Both phases need E01 Phase 2; its CLI step needs E01 Phase 4. It refuses live Stripe keys until
   #20's spec lifts the guard. No payment execution, concrete lifecycle or handler is delivered.
+  Its revision fence guards overlapping remote observations; #18 owns the first real-handler
+  database race/failure tests. #20/#22 own recoverable external operations and payout execution;
+  Connect does not change S03’s existing D18 predicate/stamps.
 - #20/#22 own immutable pre-Checkout monetary snapshots, payment outcomes and fee/payout tests;
   #25 consumes the settings service/CLI and retains its manual-action shared-note criterion.
   Domain foundation alone does not close #17/#20/#22/#25. Tracker bodies were not changed.

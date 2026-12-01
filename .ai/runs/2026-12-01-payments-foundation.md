@@ -7,7 +7,7 @@ Goals:
   fresh-context review; validation; local commit
 
 Spec: [2026-12-01-payments-foundation](../specs/2026-12-01-payments-foundation.md)
-Status: in-progress
+Status: done
 
 ---
 
@@ -21,3 +21,9 @@ Status: in-progress
 - Covers: the product owner kept both open choices: no cleanup job for `stripe_event`, and #18 owns the first DB-level race and handler-failure integration tests. Both are recorded in Decisions in play. Branch pushed; no PR yet, at the product owner's request.
 - Verified: docs-only wording change; git diff --check clean.
 - Remaining: design PR when requested; implementation waits for E01 Phase 2/4.
+
+## 2026-12-01 — Cross-spec review and corrections (local commit)
+- Covers: requested review against merged E01/S01–S03/domain specs, backlog and live #18/#20/#22; initial no-go findings and revised design go recorded in the analysis report. Applied spec/backlog fixes, with independent cross-spec review and re-review.
+- Decisions/pitfalls: timestamp ordering disproved; use a transactional bigint revision fence with rollback/500/refetch, narrow cycle-idempotency, retain recoverable external operations in #20/#22, correct signature/mode/replay/log/timeout contracts and earlier lesson advice.
+- Verified: lint, typecheck, build and test:coverage pass (154 tests, all coverage metrics 100%); git diff --check and relative document links pass. Docs-only: no integration run or payment implementation.
+- Remaining: design task complete; implementation still waits for E01 Phase 2 and CLI runtime prerequisites. #18 owes first actual-handler database race/rollback proofs; #20/#22 own payment/payout recovery. Local commit only; no push, tracker writes or changes to the unrelated settings edit.

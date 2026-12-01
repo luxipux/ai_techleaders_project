@@ -15,15 +15,16 @@ Fresh-context review of the payments-foundation spec (lifecycle helper + Stripe 
 - `SET LOCAL` leaks into the caller's transaction, and exception messages may echo PII into logs.
 
 ## Lesson / How to apply
-- For webhook-driven state, take a fetch timestamp from the **database clock** before the network
-  fetch. Store the last applied one on the subject (`source_synced_at`), and treat an older fetch
-  as `stale` (success, no write).
+- Correction from the second review: a pre-fetch database timestamp does not order remote
+  observations. Use a transactional revision fence and retry/refetch on conflict; see
+  [observation fences](2026-12-01-webhook-observation-fences.md). Never acknowledge a discarded
+  stale snapshot as processed.
 - Write every column that related CHECKs constrain in the **same** statement. Add a unit assertion
   on that SQL.
 - On Connect endpoints, acknowledge other-mode events with 200 and store nothing. Reject them only
   on the platform endpoint.
-- Save and restore lock timeouts (`set_config(..., true)` + `finally`). Log error names, codes and
-  stack frames, never messages.
+- Restore SET LOCAL lock timeouts on success; after a PostgreSQL statement error roll back
+  before more SQL. Log fixed categories and allowlisted codes only, no raw name/message/stack.
 - Audit operator retries on a separate fork, so a failed attempt is still recorded.
 
 Related: [payments-foundation spec](../specs/2026-12-01-payments-foundation.md), [run](../runs/2026-12-01-payments-foundation.md)
