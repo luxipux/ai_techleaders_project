@@ -1,4 +1,5 @@
 # Mentor invitations in batches of 20 (E02-S01)
+> ⚠️ Superseded by `.ai/specs/2026-12-01-mentor-profile.md` (2026-12-01) — sections: publish-by start (Proposed Solution Q6a and grilling Q4/Q8; Delta requirement "Every invitation asks for a bookable session within two weeks"; UI copy for the ask, the accept button, the `/mentor` line and the batch summary; message template), per D31. Current state: see the new spec.
 
 Status: draft (2026-12-01; gate answers Q1a, Q2b, Q3a, Q4a, Q5a, Q6a and retention answers from the product owner; review findings 1–4 applied; grilling answers Q1–Q9 from the product owner applied; awaiting approval)
 Issues: #15 (E02-S01), epic #9 (E02)
