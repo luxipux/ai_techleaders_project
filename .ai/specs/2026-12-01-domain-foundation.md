@@ -1,7 +1,8 @@
 # Domain foundation: Money and versioned operator settings (prerequisite of E02-S03)
 
 Status: ready (2026-12-01, technical review and corrections): product owner answered Q1–Q6
-(all recommended options); design-only; Phase 1 may start; Phase 2 blocked on E01 (see Dependencies).
+(all recommended options) and, after the review, Q7–Q16; design-only; Phase 1 may start; Phase 2
+blocked on E01 (see Dependencies).
 Review: `.ai/analysis/pre-implement-2026-12-01-domain-foundation.md` records the initial no-go,
 severity-ranked findings, fixes and remaining implementation gates; this is not an implementation.
 Issues: owed by #8 (E01, follow-up Q6a); consumed by #17 (E02-S03) first, then #20, #22, #25
@@ -19,7 +20,8 @@ Prices would be floats or ad hoc integers, and the R21 bounds and R10 fee would 
 - **Versioned operator settings:** an append-only store holding the price bounds (R21: PLN
   90–600 for 25 min, PLN 180–1,200 for 50 min) and the platform fee (R10: 20%). A migration seeds
   the starting values, and founders change them through an audited CLI,
-  `npm run operator:settings`.
+  `npm run operator:settings`, which previews the change and asks for confirmation. Fees are whole
+  percents (0–99%).
 
 E02-S03 checks prices against the current bounds. E03 bookings snapshot the fee version in force
 at booking time (#22 AC2).
@@ -34,6 +36,21 @@ at booking time (#22 AC2).
 | Q4 | Change surface | **The migration seeds the R21/R10 values; an operator CLI shows and changes them.** It follows E01's `user:role` pattern and writes an audit event. E05-S01 (#25) may add a `/backend` screen on the same service. The command is named `operator:settings` to match `user:role` and `mentor:profile`. |
 | Q5 | Bounds narrowed below a saved price | **The saved price stays valid and bookable.** The mentor sees an "outside current bounds" notice and must bring the price inside on their next save. Changing bounds never takes a mentor offline. |
 | Q6 | When changes take effect | **Immediately**, for the next price save or booking. There are no scheduled future versions. |
+
+Product-owner decisions after the technical review (2026-12-01):
+
+| # | Question | Decision |
+|---|---|---|
+| Q7 | Fee precision and rounding | **Whole-percent fees only (0–99%).** With whole-PLN prices (Q2) the fee is always an exact number of grosze, so no settings value ever triggers rounding. |
+| Q8 | Notice to mentors before a fee change | **Mechanism stays immediate (Q6); notice is an operator rule.** Founders announce a fee **increase** to mentors at least 15 days before running `set` (likely required for business users by the EU P2B Regulation 2019/1150, Art. 3; to be confirmed by counsel with Q11) and record the announcement in the R18 shared note. Decreases need no notice. |
+| Q9 | Protection against typos | **`set` previews, then asks `Apply? [y/N]`.** `--yes` skips the prompt for scripts and tests. |
+| Q10 | Attribution of CLI changes | **Keep `cli:<osUser>`** (E01 `user:role` pattern). Founders use personal server accounts; otherwise the `reason` names the founder. No `--by` flag. |
+| Q11 | VAT / gross-price labelling | **Deferred**, owned by the product owner; an accountant's answer is due **before the E03-S02 (#20) spec is approved**. Nothing in Money or settings changes either way. |
+| Q12 | Rule linking 25- and 50-minute bounds | **None.** Each duration's bounds are validated independently; any mentor-price relationship belongs to E02-S03. |
+| Q13 | Bookings snapshotted under a mistaken or unannounced setting | **Snapshots are never edited.** The fix is a new settings version plus manual compensation (Stripe refund/adjustment) for affected bookings, recorded in the R18 shared note. Any tooling belongs to #22/#25. |
+| Q14 | Storage of whole-percent fees | **Keep `feeBasisPoints`** and Money's general basis-point helpers; the service and DB require `fee % 100 = 0` and `fee <= 9900`. Allowing fractional fees later relaxes one check, with no data migration. |
+| Q15 | Confirmation without a terminal | **Refuse:** without `--yes` and with non-TTY stdin, an actual change exits 1 with "Confirmation required: rerun interactively or pass --yes" and writes nothing. |
+| Q16 | Which changes need notice | **Fee increases only, including the end of a promotion** (e.g. 18% → 20%). Announcing a promotion's end date when it starts counts as notice if the end is at least 15 days away. Bounds changes (narrowing or widening) need no notice, because Q5 keeps existing prices valid. Confirmed by counsel together with Q11. |
 
 ## 📝 Dependencies
 
@@ -157,7 +174,7 @@ contains no I/O.
 | `app/src/domain/` (new folder, client-safe pure code; a new `no-restricted-imports` block in `eslint.config.mjs` bans `@/server/*`, `server-only`, `@devmentor/db` and `next/*` there) | `session-duration.ts` (`SESSION_DURATIONS = [25, 50] as const`, `SessionDuration`), `pricing.ts` (`OperatorSettings` type, `priceBoundsFor`, `isPriceWithinBounds`, `assertPriceWithinBounds`, `PriceOutOfBoundsError`) |
 | `app/src/server/operator-settings/` | `operator-settings-service.ts`, `settings-rules.ts` (validation), `settings-errors.ts`, `settings-format.ts` (fee and settings text shared by the CLI and later E05), `settings-args.ts` (CLI argument parsing) |
 | `app/src/server/access/audit-log.ts` (E01) | new `AuditAction` `operator_settings.changed`, retention `forever` |
-| `app/src/cli/operator-settings.ts` | CLI: `export async function main(argv, deps): Promise<number>` with `deps = { openService, closeOrm, out, err, osUser }`, plus a minimal bootstrap that sets `process.exitCode`; `package.json` script `operator:settings` in the app and a root delegate (`-w @devmentor/app`), as E01 does for `user:role` |
+| `app/src/cli/operator-settings.ts` | CLI: `export async function main(argv, deps): Promise<number>` with `deps = { openService, closeOrm, out, err, osUser, isInteractive, confirm }` (`confirm(question): Promise<boolean>` reads one line from stdin; `isInteractive` is `process.stdin.isTTY`), plus a minimal bootstrap that sets `process.exitCode`; `package.json` script `operator:settings` in the app and a root delegate (`-w @devmentor/app`), as E01 does for `user:role` |
 
 No new libraries beyond E01's runtime prerequisites (`tsx` and the root-env loader's runtime
 `@next/env` dependency), and no change to `next.config.ts`. If the CLI precedes E01 Phase 4,
@@ -196,13 +213,14 @@ formatMoney(m): string                                 // en-GB, currency code: 
     results. Never perform an unsafe number product or add 5000 to an unchecked number product.
     Bigints do not escape the helper: Money remains serializable number-valued data.
   - `splitFee` rejects fractional/negative bp or bp above 10,000 with `RangeError` before
-    arithmetic (the operator settings cap is separately 9,999). For valid inputs,
+    arithmetic (operator settings are separately limited to whole percents, 0–9,900 bp, Q7/Q14). For valid inputs,
     `fee.amountMinor + payout.amountMinor === price.amountMinor` and neither part is negative.
 - **1.0 scope:** no signed Money. Refund/adjustment representation belongs to payment specs;
   this spec adds no refund records or financial lifecycle contract.
 - **Rounding rule (fee):** round half up to the grosz, and the mentor gets the remainder. With
-  whole-PLN prices (Q2) and whole-percent fees the fee is always exact. The rule only matters for
-  fractional-percent fees, such as 17.5% of PLN 149 = 26.075 → PLN 26.08.
+  whole-PLN prices (Q2) and whole-percent fees (Q7) the fee is always exact, so real settings never
+  round. The rule exists because `percentOf`/`splitFee` are general basis-point helpers; it only
+  matters for fractional-percent inputs, such as 17.5% of PLN 149 = 26.075 → PLN 26.08.
 - `formatMoney` groups the exact integer złoty quotient and pads the integer grosze remainder
   to two digits; never format `amountMinor / 100` as a floating amount. It prints decimals only
   for a nonzero remainder. `money(Number.MAX_SAFE_INTEGER)` must print
@@ -287,6 +305,12 @@ class PriceOutOfBoundsError extends AppError               // code "price_out_of
   - Each view adds `changedBy` and `reason` to the settings fields. `changedBy` is
     `changedByLabel` for `system` and `cli:<osUser>`, and `user:<changedByUserId>` for user
     actors.
+- **`preview(by, { expectedVersion, patch, reason }): Promise<SettingsChangeResult>`** (Q9)
+  - Runs `change()` steps 0–5 (authorization, shape, stale-version check, merge, validation,
+    no-op detection, version limit) on a clean read, and returns the result `change()` would
+    return, without writing a version or an audit event. It takes no lock, so it is advisory:
+    `change()` revalidates everything at commit, and a version that moved after the preview
+    still fails with `SettingsChangedError`. E05-S01 may reuse it for a confirm step.
 - **`change(by, { expectedVersion, patch, reason }): Promise<SettingsChangeResult>`**
   - `SettingsChanges = Partial<Record<"price25MinMinor" | "price25MaxMinor" |
     "price50MinMinor" | "price50MaxMinor" | "feeBasisPoints", readonly [number, number]>>`.
@@ -348,13 +372,15 @@ class PriceOutOfBoundsError extends AppError               // code "price_out_of
 - **Validation rules** (`settings-rules.ts`), with stored-value invariants mirrored by DB checks:
   - Each bound is whole PLN, with `PLN 1 ≤ min ≤ max ≤ PLN 100,000`. The PLN 100,000 cap is
     technical (fat-finger guard and integer safety), not a product limit.
-  - `feeBasisPoints` is an integer with `0 ≤ fee ≤ 9,999` (below 100%).
+  - `feeBasisPoints` is a whole percent (Q7/Q14): an integer with `fee % 100 = 0` and
+    `0 ≤ fee ≤ 9,900` (0–99%). Message: "Fee: enter a whole percent from 0 to 99".
   - `reason` is required: normalize CRLF to LF, trim ASCII spaces and LF at both ends, then
     require 1–500 Unicode code points (matching PostgreSQL `char_length`). Reject C0 controls
     other than LF, DEL and C1 controls. The stored text must already be normalized. The CLI
     prints the guidance "Do not include personal data"; newline/quotes remain plain text.
-- **Fee display** (`settings-format.ts`): integer quotient/remainder by 100, with up to 2 decimals and no trailing
-  zeros. 2000 → "20%", 1750 → "17.5%", 1755 → "17.55%". A change line reads
+- **Fee display** (`settings-format.ts`): stored fees are whole percents, printed as the integer
+  quotient by 100: 2000 → "20%", 0 → "0%", 9900 → "99%". The formatter still prints an exact
+  non-zero remainder (1750 → "17.5%") so it never misrepresents a value. A change line reads
   "Fee: 20% → 18%", and a bounds line "25 min: PLN 90 – PLN 600 → PLN 100 – PLN 600".
 - **Registration:** in `Cradle` as `operatorSettings: OperatorSettingsService`, `.scoped()`.
 
@@ -362,7 +388,7 @@ class PriceOutOfBoundsError extends AppError               // code "price_out_of
 
 | Entity (table) | Fields | Constraints / notes |
 |---|---|---|
-| `OperatorSettingsVersion` (`operator_settings_version`) | `version` int **PK**, constraint `operator_settings_version_pkey` (assigned as latest + 1, not a sequence); `effectiveFrom` timestamptz (from `Clock`); `currency` text; `price25MinMinor`, `price25MaxMinor`, `price50MinMinor`, `price50MaxMinor` int; `feeBasisPoints` int; `changedByUserId` uuid nullable; `changedByLabel` text; `reason` text; all other columns NOT NULL | **No `baseProperties`:** append-only, so no `updatedAt`; `effectiveFrom` is the informational insertion timestamp, not commit time. No uuid `id`: bookings reference `version`. Checks: `version >= 1`; `currency = 'PLN'`; each amount `% 100 = 0` and between 100 and 10,000,000; `min <= max` per duration; fee between 0 and 9999; reason checks below; label is `system`, `user` or `cli:` with a nonempty control-free suffix; `(changed_by_label = 'user') = (changed_by_user_id IS NOT NULL)`. No user FK: history survives user deletion. |
+| `OperatorSettingsVersion` (`operator_settings_version`) | `version` int **PK**, constraint `operator_settings_version_pkey` (assigned as latest + 1, not a sequence); `effectiveFrom` timestamptz (from `Clock`); `currency` text; `price25MinMinor`, `price25MaxMinor`, `price50MinMinor`, `price50MaxMinor` int; `feeBasisPoints` int; `changedByUserId` uuid nullable; `changedByLabel` text; `reason` text; all other columns NOT NULL | **No `baseProperties`:** append-only, so no `updatedAt`; `effectiveFrom` is the informational insertion timestamp, not commit time. No uuid `id`: bookings reference `version`. Checks: `version >= 1`; `currency = 'PLN'`; each amount `% 100 = 0` and between 100 and 10,000,000; `min <= max` per duration; fee between 0 and 9900 with `fee_basis_points % 100 = 0` (whole percent, Q14); reason checks below; label is `system`, `user` or `cli:` with a nonempty control-free suffix; `(changed_by_label = 'user') = (changed_by_user_id IS NOT NULL)`. No user FK: history survives user deletion. |
 
 Stored reason checks: `char_length(reason) BETWEEN 1 AND 500`,
 `reason = btrim(reason, E' \n')`, and
@@ -422,10 +448,10 @@ boundary (D19). `settings-args.ts` parses the `<min>-<max>` shape itself (`/^\d{
 after trimming, the same digit rule as `parseWholePln`) and reports CLI-specific messages, e.g.
 "Enter whole PLN amounts, e.g. 180-1200".
 
-`--fee` grammar after trim is ASCII `^\d{1,2}(?:\.\d{1,2})?%?$`; compute bp from integer
-whole and fraction digit strings (right-pad the fraction to two digits). Never use
-`Number(decimal) * 100` or `parseFloat`. `0.07` → 7, `17.55` → 1755, `99.99%` → 9999;
-signs, exponent syntax, comma decimals, `.5`, trailing dots, excess precision and 100 are invalid.
+`--fee` grammar after trim is ASCII `^\d{1,2}%?$` (whole percent, Q7); bp = the digit string's
+integer value × 100. Never use `Number(decimal) * 100` or `parseFloat`. `0` → 0, `20` → 2000,
+`99%` → 9900; decimals (`17.5`, `0.07`), signs, exponent syntax, comma decimals, `.5`, trailing
+dots and `100` are invalid with "Fee: enter a whole percent from 0 to 99".
 `--expect-version` accepts ASCII integer digits only, within the int PK range. Service validation
 is authoritative even when an adapter bypasses CLI parsing. Database errors print a generic
 failure, never raw SQL or a credential-bearing connection string.
@@ -434,7 +460,7 @@ failure, never raw SQL or a credential-bearing connection string.
 |---|---|---|
 | `show` | — | exit 0. Prints `Version 3 (effective 2026-12-04 10:15 UTC, by cli:oliwia)`, then `25 min: PLN 90 – PLN 600`, `50 min: PLN 180 – PLN 1,200`, `Fee: 20%` and the reason. Exit 1 with `settings_missing` when no row exists. |
 | `history` | `--limit <1-100>` (default 20) | exit 0. One block per version, newest first, in the same format. |
-| `set` | `--expect-version <n>` (required); at least one of `--price-25 <min>-<max>`, `--price-50 <min>-<max>` (whole PLN, e.g. `90-600`), `--fee <percent>` (`20`, `17.5`, optional trailing `%`, at most 2 decimals → basis points); `--reason "<text>"` (required) | exit 0 `Changed: version 3 → 4`, with before/after lines for the changed fields; exit 0 `No change (version 3 is current)` for identical values; exit 1 with a message for invalid or duplicate arguments, for `SettingsChangedError` ("Settings changed since version N; run show and retry", N = the expected version), for each validation message (one per line), or for a database error |
+| `set` | `--expect-version <n>` (required); at least one of `--price-25 <min>-<max>`, `--price-50 <min>-<max>` (whole PLN, e.g. `90-600`), `--fee <percent>` (whole percent 0–99, optional trailing `%`, e.g. `20`); `--reason "<text>"` (required); `--yes` (optional, skips confirmation) | First calls `preview()`. Invalid, stale or identical input ends here, with no prompt. Otherwise prints `Version 3 → 4:` and the before/after lines, then, unless `--yes`, asks `Apply? [y/N]`: only `y`/`yes` (case-insensitive) applies; anything else or EOF prints `Cancelled; nothing changed` and exits 1. Non-TTY stdin without `--yes` exits 1 with `Confirmation required: rerun interactively or pass --yes` and does not prompt (Q15). Then `change()`: exit 0 `Changed: version 3 → 4` with the committed before/after lines; exit 0 `No change (version 3 is current)` for identical values; exit 1 with a message for invalid or duplicate arguments, for `SettingsChangedError` ("Settings changed since version N; run show and retry", N = the expected version, also when another change commits between preview and confirmation), for each validation message (one per line), or for a database error |
 
 Unknown commands or flags exit 1 with usage text. Values are never read from env.
 
@@ -461,35 +487,51 @@ change creates the next version, effective immediately, and records the audit ev
 `operator_settings.changed`.
 
 ##### Scenario: Change the fee
-- WHEN the current version is 1 and a founder runs `set --expect-version 1 --fee 18 --reason "Launch promo"`
+- WHEN the current version is 1 and a founder runs `set --expect-version 1 --fee 18 --reason "Launch promo"` and answers `y` to `Apply? [y/N]` (or passes `--yes`)
 - THEN it prints "Changed: version 1 → 2" and "Fee: 20% → 18%", `show` prints version 2 with fee 18% and unchanged bounds, and one audit event records fee basis points 2000 → 1800
 
 ##### Scenario: Change the bounds
-- WHEN the current 25-minute bounds are PLN 90–600 and a founder sets `--price-25 100-650` with the current expected version and a valid reason
+- WHEN the current 25-minute bounds are PLN 90–600 and a founder sets `--price-25 100-650 --yes` with the current expected version and a valid reason
 - THEN the CLI prints the old/new bounds, the next version has 10000/65000 minor units with unchanged 50-minute bounds/fee, and exactly one audit event records only the changed bound columns
 
 ##### Scenario: Identical values
 - WHEN a founder sets values equal to the current version
 - THEN it prints "No change (version N is current)", exits 0, and writes no version or audit event
 
+#### ADDED Requirement: Changes are confirmed before they apply
+The system SHALL show a change's before/after values and apply it only after the operator confirms
+it interactively or passes `--yes`.
+
+##### Scenario: Founder declines
+- WHEN the current version is 1 and a founder runs `set --expect-version 1 --fee 80 --reason "x"` and answers `n`
+- THEN it prints "Fee: 20% → 80%" and "Cancelled; nothing changed", exits 1, and version 1 stays current with no audit event
+
+##### Scenario: No terminal and no `--yes`
+- WHEN a script runs `set --expect-version 1 --fee 18 --reason "x"` with non-TTY stdin
+- THEN it exits 1 with "Confirmation required: rerun interactively or pass --yes" and writes nothing
+
 #### ADDED Requirement: Stale changes are refused
 The system SHALL refuse a change whose expected version is not the current version, writing nothing.
 
 ##### Scenario: Another founder changed settings first
 - WHEN the current version is 2 and a founder runs `set --expect-version 1 --fee 15 --reason "x"`
-- THEN it exits 1 with "Settings changed since version 1; run show and retry" and version 2 stays current
+- THEN it exits 1 without prompting with "Settings changed since version 1; run show and retry" and version 2 stays current
 
 ##### Scenario: Concurrent changes
-- WHEN version 3 is being inserted by another transaction that has not committed yet and a founder runs `set --expect-version 2 --fee 15 --reason "x"`
+- WHEN version 3 is being inserted by another transaction that has not committed yet and a founder runs `set --expect-version 2 --fee 15 --reason "x" --yes`
 - THEN the command waits, and after the other transaction commits it exits 1 with "Settings changed since version 2; run show and retry", leaving exactly one version 3
 
 #### ADDED Requirement: Invalid settings are refused
 The system SHALL refuse bounds that are not whole PLN or have min above max or outside PLN 1–100,000,
-a fee outside 0–99.99%, or a missing reason, writing nothing.
+a fee that is not a whole percent from 0 to 99%, or a missing reason, writing nothing.
 
 ##### Scenario: Minimum above maximum
 - WHEN a founder runs `set --expect-version 1 --price-25 700-600 --reason "x"`
-- THEN it exits 1 with "25 min: minimum must not exceed maximum" and version 1 stays current
+- THEN it exits 1 with "25 min: minimum must not exceed maximum" without prompting, and version 1 stays current
+
+##### Scenario: Fractional fee
+- WHEN a founder passes `--fee 17.5`
+- THEN it exits 1 with "Fee: enter a whole percent from 0 to 99" and writes nothing
 
 ##### Scenario: Grosze in a bound
 - WHEN a founder passes `--price-50 180.50-1200`
@@ -518,7 +560,7 @@ The system SHALL keep every settings version unchanged and list them newest firs
 | #22 AC2 (fee change applies to new bookings only) | versions + snapshot contract | E03-S02 snapshot columns, E03-S04 |
 | #22 AC3/AC4 (Connect hold, forfeited cancellation split) | pure split helper only, including the stored fee for forfeiture | E03-S04 and payments-foundation; no transfers/cancellation states here |
 | #25 AC1/AC2 (operator changes bounds and fee) | `change()` + CLI | E05-S01 may add a `/backend` screen |
-| #25 AC3 (manual actions in shared note, R18) | Not delivered: settings CLI audit covers in-product actions only | E05-S01 retains the shared-note process for manual/outside-product actions; do not close #25 as fully satisfied |
+| #25 AC3 (manual actions in shared note, R18) | Not delivered: settings CLI audit covers in-product actions only | E05-S01 retains the shared-note process for manual/outside-product actions, including fee-increase announcements (Q8/Q16) and compensation for mistaken snapshots (Q13); do not close #25 as fully satisfied |
 
 Local exit oracles: Phase 1 steps 1–2 cover Money and pricing contracts; Phase 2 step 4 covers
 service validation/authorization, step 5 covers CLI syntax/output/lifecycle, and step 6 covers
@@ -540,7 +582,10 @@ booking acceptance; #20 display/Stripe amount equals snapshot despite mentor/fee
 | Database down during `set` | Exit 1 with a generic database failure and pool closed. Before commit, changes roll back; a lost commit acknowledgement may mean the version and audit both committed. Run `show`/`history` before retrying with a new expected version; never claim every connection error guarantees no write. |
 | Audit write fails | The transaction rolls back, so no version exists without its audit event. |
 | Founder sets a fee of 0% | Allowed (promotion). `splitFee` gives fee PLN 0 and payout = price. |
-| Very large bound typo (`--price-50 180-12000`) | Allowed: PLN 12,000 ≤ the PLN 100,000 cap. The CLI prints before/after for the founder to read, and a mistake is corrected by a new version. Mentors who saved a price meanwhile keep it (Q5). |
+| Very large bound typo (`--price-50 180-12000`) | Allowed: PLN 12,000 ≤ the PLN 100,000 cap. The CLI shows before/after and asks for confirmation first (Q9); a confirmed mistake is corrected by a new version. Mentors who saved a price meanwhile keep it (Q5). |
+| Fee typo confirmed by mistake (`--fee 80` instead of `18`), or an increase applied without notice | Bookings snapshotted meanwhile keep the wrong fee; snapshots are never edited (Q13). Founders set a corrected version, then compensate affected bookings manually (Stripe refund/adjustment) and record it in the R18 shared note. |
+| Settings change between `preview` and confirmation | `change()` revalidates at commit: `SettingsChangedError`, nothing written; run `show` and retry. |
+| Fractional fee (`--fee 17.5`) | Rejected by CLI syntax and by the service/DB whole-percent rule (Q7/Q14). |
 | Clock skew between app instances | `effectiveFrom` is informational. Ordering and "current" use `version`, never time. |
 | `reason` with a newline or quote | Normalize CRLF and trim the specified edge whitespace, then length/control-check; internal LF/quotes are stored and printed as plain text. The CLI does not interpret them. |
 | `parseWholePln("1e3")`, `"0x10"`, `" 90 "`, `"90.00"`, `"-5"`, `"٣٠"` | Only `" 90 "` is accepted (trimmed to 90). The rest fail with `InvalidAmountError`. The pattern is ASCII digits only. |
@@ -554,7 +599,16 @@ booking acceptance; #20 display/Stripe amount equals snapshot despite mentor/fee
   - This spec stores only the total. The founders must confirm required labels and tax treatment
     with an accountant before the first real payment; #20's spec must re-check the Money/fee
     assumptions against that answer rather than assume every tax change is an additive field.
-  - Recorded for the E03-S02 spec as a release gate, not a blocker here.
+  - Recorded for the E03-S02 spec as a release gate, not a blocker here. Owner: the product
+    owner; the accountant's answer is due before the E03-S02 (#20) spec is approved (Q11).
+- **Fee-change notice (Q8/Q16, legal, operator process).** Fee increases, including the end of
+  a promotion, are announced to mentors at least 15 days before `set` runs and recorded in the
+  R18 note. The 15-day figure follows the EU P2B Regulation for business users; counsel confirms
+  it with the Q11 tax question. The CLI does not enforce it.
+- **Mistaken settings (Q13).** The confirmation prompt reduces, but cannot remove, the risk of a
+  wrong fee reaching immutable booking snapshots; remediation is manual compensation, not edits.
+- **Attribution (Q10).** `cli:<osUser>` identifies a founder only if founders use personal server
+  accounts; on a shared account the `reason` must name the founder.
 - **Hard to reverse:** the integer-minor-units representation and the `operator_settings_version`
   table become referenced by bookings (FK). Changing the representation later needs a data
   migration. The full-snapshot row keeps future fields additive: a new column with a default
@@ -581,7 +635,7 @@ booking acceptance; #20 display/Stripe amount equals snapshot despite mentor/fee
 |---|---|---|
 | R08/D09 | The mentor sets both prices within operator bounds: bounds per duration | product owner |
 | R21/D28 | PLN only; seeded bounds 90–600 / 180–1,200; the operator changes bounds | product owner |
-| R10/D11 | 20% seeded fee, operator-configurable | product owner |
+| R10/D11 | 20% seeded fee, operator-configurable in whole percents (Q7) | product owner |
 | R01 | `SESSION_DURATIONS = [25, 50]` | product owner |
 | R18/D19 | Operator = founders; the CLI is in-product and audited, so no shared-note entry is needed for it | product owner |
 
@@ -590,8 +644,9 @@ owner on 2026-12-01; Q1 revises E01's Q6a delivery split and deadline as explici
 
 ## 📝 Open questions
 
-None blocking this scope. VAT/gross-price labelling and erasure remain paid/public-launch gates
-in the consuming specs and #32; lifecycle/webhook design is owed separately before #18/#20.
+None blocking this scope. VAT/gross-price labelling (owner: product owner, before the #20 spec
+is approved) and the P2B notice period are checked by counsel; erasure remains a public-launch
+gate in #32; lifecycle/webhook design is owed separately before #18/#20.
 
 ## 📝 Migration & Backward Compatibility
 
@@ -674,7 +729,9 @@ Delta scenario passes in integration, and `db:schema:check` is clean.
        writes; with it, success with `changedByLabel = user` and `changedByUserId` set;
      - `change` success: row values, `effectiveFrom` from the clock, audit `data.changes` keyed
        by column with only changed columns and no reason;
-     - `settings-format`: fee rendering (2000, 1750, 1755, 0) and the change lines;
+     - `settings-format`: fee rendering (2000, 0, 9900, and the exact non-zero remainder 1750) and the change lines;
+     - `preview`: same validation/stale/no-op/version-limit outcomes as `change` with no writes
+       and no audit; whole-percent fee rule (2050 and 9901 rejected, 0 and 9900 accepted);
      - `change` failures: unchanged no-op (no writes, valid reason still required), stale
        `expectedVersion`, targeted PK-violation mapping after rollback and fresh read, unrelated
        uniqueness propagation, missing settings, version exhaustion, and every validation rule
@@ -684,8 +741,12 @@ Delta scenario passes in integration, and `db:schema:check` is clean.
 5. `app/src/cli/operator-settings.ts` + `settings-args.ts`.
    - Add the `operator:settings` script to the app and a root delegate (`-w @devmentor/app`).
    - Unit tests for argument parsing: each command; missing or duplicate flags; `--fee` forms
-     (`20`, `17.5`, `20%`, `0.07`, `17.55`, `99.99%`, `17.555` rejected, `100` rejected,
-     signs/exponents/comma/trailing dots rejected); `--price-*` forms; version syntax/limits; usage.
+     (`0`, `20`, `20%`, `99%` accepted; `17.5`, `0.07`, `100` rejected,
+     signs/exponents/comma/trailing dots rejected); `--price-*` forms; `--yes`; version syntax/limits; usage.
+   - Unit tests for confirmation: preview lines before the prompt; `y`/`yes`/`Y` apply; `n`,
+     empty and EOF cancel with exit 1 and no `change()` call; non-TTY without `--yes` refuses
+     without prompting; `--yes` skips the prompt; invalid/stale/no-op previews never prompt;
+     `SettingsChangedError` from `change()` after confirmation.
    - Unit tests for output formatting of `show`/`history`/`set` and exit codes, with a fake
      service.
    - The CLI is tested through `main(argv, deps)`: exit codes, pool closed on success and failure,
@@ -695,9 +756,12 @@ Delta scenario passes in integration, and `db:schema:check` is clean.
 6. `packages/e2e/tests/operator-settings.e2e.ts`. This suite mutates global settings, so create
    its own randomly named throwaway database on the injected PostgreSQL server with `pg`, run
    migrations there, and pass that `DATABASE_URL` to CLI child processes. Do not mutate the
-   app/global-setup database used by parallel browser suites. Assert stdout, exit codes and rows:
+   app/global-setup database used by parallel browser suites. Child processes have non-TTY stdin,
+   so every applying `set` passes `--yes`. Assert stdout, exit codes and rows:
    - seeded version 1 values (via `pg`) and `show` output format;
-   - fee change → next version, the exact "Changed" and "Fee: a → b" lines, and one audit row;
+   - fee change with `--yes` → next version, the exact "Changed" and "Fee: a → b" lines, and one audit row;
+   - non-TTY child without `--yes` → exit 1 with the confirmation-required message, no new row;
+   - `--fee 17.5` rejected; a direct INSERT with a non-whole-percent fee rejected by the DB check;
    - bounds change → next version with exact minor-unit values, unchanged other fields,
      before/after CLI line, and an audit diff containing only changed bounds;
    - identical values → no new row;

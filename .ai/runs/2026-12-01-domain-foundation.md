@@ -22,3 +22,9 @@ Status: done
 - Decisions/pitfalls: exact integer money/parsing and snapshot observation points; same-EM audit atomicity and targeted post-rollback conflict mapping; full E01 Actor reuse; isolated settings E2E database; #25 manual note stays undelivered here; payments-foundation scope remains separate. No product decision changed.
 - Verified: lint, typecheck, build and test:coverage pass (154 tests, 100% all four metrics); git diff --check and Node assertions for the spec arithmetic examples pass. Docs-only, so no integration/runtime behavior changed or integration test run.
 - Remaining: this requested review/fix/local-commit task is complete; no push. Phase 1 is technically ready, Phase 2 awaits E01; implementation, design publication and payments-foundation are separate future work. Spec stays active, unimplemented.
+
+## 2026-12-01 — Product-owner grilling (Q7–Q16) and design PR
+- Covers: the product owner answered ten post-review questions, recorded as Q7–Q16 in the spec: whole-percent fees (0–99%, still `feeBasisPoints` with a `% 100` DB check), `set` preview + `Apply? [y/N]` with `--yes` and a non-TTY refusal (new read-only `preview()`), a ≥15-day notice rule for fee increases including promotion ends (P2B, counsel to confirm), `cli:<osUser>` kept, VAT owned by the product owner before the #20 spec, no cross-duration rule, manual compensation for mistaken snapshots. Report gained a decisions section; lesson added.
+- Decisions/pitfalls: notice and compensation are operator processes owned by #25, not code; `preview` takes no lock, so `change()` still revalidates at commit.
+- Verified: lint, typecheck and test:coverage pass (154 tests, 100%); git diff --check clean. Docs-only, so no build-dependent or integration behavior changed.
+- Remaining: design PR review/merge (Refs #17, #9); payments-foundation spec; implementation (Phase 1 ready, Phase 2 waits for E01).

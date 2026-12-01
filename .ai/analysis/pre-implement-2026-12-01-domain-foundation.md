@@ -90,3 +90,22 @@ not required for this commit because it changes no UI, route, API implementation
 Readiness: go
 Report: .ai/analysis/pre-implement-2026-12-01-domain-foundation.md
 Spec: .ai/specs/2026-12-01-domain-foundation.md
+
+## Product-owner decisions after the review (2026-12-01)
+
+A grilling session with the product owner on the revised spec found ten choices that the review
+had settled as technical defaults or left implicit. They are recorded as Q7–Q16 in the spec:
+
+| Spec Q | Decision | Spec impact |
+|---|---|---|
+| Q7, Q14 | Whole-percent fees only (0–99%), still stored as `feeBasisPoints` | Service rule and DB check `fee % 100 = 0 AND fee <= 9900`; `--fee` grammar `^\d{1,2}%?$`. This supersedes the "fee 0–99.99%" wording above. Money's general bp helpers and their rounding tests are unchanged |
+| Q8, Q16 | Fee increases (incl. a promotion's end) announced ≥15 days ahead (P2B, counsel to confirm); bounds changes need no notice | Operator process in Risks and the #25 traceability row; no code |
+| Q9, Q15 | `set` previews and asks `Apply? [y/N]`; `--yes` skips; non-TTY without `--yes` refuses | New read-only `preview()` (steps 0–5, no lock, revalidated by `change()`), CLI `confirm`/`isInteractive` deps, two new Delta scenarios, e2e children pass `--yes` |
+| Q10 | Keep `cli:<osUser>` attribution | Risk note: personal server accounts, or the founder named in `reason` |
+| Q11 | VAT/gross labelling deferred; owner: product owner, before the #20 spec is approved | Owner and deadline in Risks and Open questions |
+| Q12 | No cross-duration bounds rule | None (already independent) |
+| Q13 | Mistaken snapshots are never edited; manual compensation via the R18 note | Edge-case row, Risks, #25 traceability |
+
+Backward-compatibility audit unchanged: all additions stay additive (`preview` is a new internal
+service method; the stricter fee check ships in the same, not yet applied, migration).
+Readiness stays **go for Phase 1**, with Phase 2 blocked on E01.
