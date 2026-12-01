@@ -12,6 +12,11 @@ Source: `.ai/specs/product-brief.md` (R05/D04, R09/D10, R10/D11, R18/D19), `.ai/
 Extends: `.ai/specs/2026-11-27-accounts-and-access.md` (its Q6a follow-up; reuses `defineRoute`, `Clock`, `AuditLog` + `AUDIT_RETENTION`, the `user:role` CLI pattern, core errors)
 Extends: `.ai/specs/2026-12-01-domain-foundation.md` (its Q1 split; Money and the monetary-snapshot contract stay there)
 
+Review clarification (2026-12-01): [Connect onboarding](2026-12-01-stripe-connect-onboarding.md)
+Q12 explicitly supersedes contract 6's payout-free bookability predicate, preserving old stamps
+and S03's batch gate. Q2/Q4/Q13 narrow contract 5's “no Stripe write ... enters #18” sentence
+for onboarding account/link/delete calls only; money operations and their dispatcher remain #20/#22.
+
 ## 📝 TLDR
 
 **Today** there is no payment code. Nothing can receive Stripe events, and no shared mechanism
