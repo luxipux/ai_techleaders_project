@@ -1,6 +1,6 @@
 # Mentor prices and 25/50-minute slots (E02-S03)
 
-Status: draft (2026-12-01): product owner answered the gate questions Q1–Q9 (all recommended options); fresh-context review findings (3 High, 5 Medium, 4 Low) applied; design-only; implementation blocked on E01 Phase 4, S01, S02 and both domain-foundation phases (see Dependencies)
+Status: draft (2026-12-01): product owner answered the gate questions Q1–Q9 and, after the review, Q10 (all recommended options); fresh-context review findings (3 High, 5 Medium, 4 Low) applied; design-only; implementation blocked on E01 Phase 4, S01, S02 and both domain-foundation phases (see Dependencies)
 Issues: #17 (E02-S03), epic #9 (E02)
 Source: `.ai/specs/product-brief.md` (R01, R03, R08/D09, R13/D21, R14/D22, R17/D18 + D31, R21/D28), `.ai/specs/backlog.md`
 Extends: `.ai/specs/2026-12-01-domain-foundation.md` (Consumer contract 1, `Money`, pricing rules)
@@ -39,6 +39,7 @@ Booking, payment and the price snapshot stay in E03-S02 (#20). Connect stays in 
 | Q7 | Before approval; after unpublish or role loss | **Prepare early, hide on unpublish.** Prices and slots can be set once a profile row exists, including while it awaits approval. Unpublishing, losing the role or awaiting approval hides them but keeps them, and future slots reappear on re-publish. They are deleted with the profile. |
 | Q8 | A rule between the 25- and 50-minute price? | **None.** Each price is checked only against its own bounds (D09: the mentor has full control; this closes domain-foundation Q12's handoff). |
 | Q9 | D18 evidence and readout | **Sticky stamp, advisory verdict.** "Published" = the first time the mentor was bookable, recorded once and never undone. Each non-revoked invitation gets exactly one outcome, and the batch verdict (threshold 5) is advisory, as S01's Q4a decided. |
+| Q10 | Re-invited mentor whose earlier batch window is still running (raised by the review) | **Accepted as rare.** Only the latest accepted invitation is stamped, so the earlier batch records "Not published" (see Edge Cases). No multi-invitation stamping. |
 
 ## 📝 Dependencies
 
@@ -699,7 +700,7 @@ force. `withMentorLock` is behaviour-preserving, and the same tests pin it.
 | Mentor deletes a slot while a mentee views the page | The page is a snapshot; E03-S02 re-checks the slot under lock when booking. |
 | Approval when prices exist but every slot is past | Not bookable; no stamp. The mentor's next offerable slot stamps (if before the deadline it counts in time). |
 | Invitation anonymized (user deleted, #32) | `firstBookableAt` kept like `acceptedAt`; outcome stays computable; batch counts never change after the fact. |
-| Re-invited mentor (role revoked, then a new invitation accepted in a later batch) while the earlier batch's window is still running | Only the latest accepted invitation is stamped (S02's rule). The earlier batch therefore records "Not published", even if the mentor publishes inside that earlier window. Accepted as rare: S01 refuses invitations to current mentors (`already_mentor`), so this needs a revoke and a re-invitation within two weeks, and the earlier batch's founders see the revoke on the row. Unit-tested. |
+| Re-invited mentor (role revoked, then a new invitation accepted in a later batch) while the earlier batch's window is still running | Only the latest accepted invitation is stamped (S02's rule). The earlier batch therefore records "Not published", even if the mentor publishes inside that earlier window. Accepted as rare by the product owner (Q10): S01 refuses invitations to current mentors (`already_mentor`), so this needs a revoke and a re-invitation within two weeks, and the earlier batch's founders see the revoke on the row. Unit-tested. |
 | CLI-granted mentor with no invitation | Prices/slots work; nothing is stamped; not in any batch (S01 grilling Q6). |
 | `withMentorLock` retries exhausted | `busy` field-less failure; nothing written; retry. |
 | 40-slot cap reached with slots inside the 2-hour window | Those still count as open future slots until they start; the mentor waits or deletes one. |
@@ -753,7 +754,7 @@ force. `withMentorLock` is behaviour-preserving, and the same tests pin it.
 | R13/D21 | Slots give #19 its "most recent published availability" (`mentor_slot.created_at` of offerable slots) | product owner |
 | R17/D18 + D31 | Stamp = published; window from approval; threshold 5 of non-revoked; advisory | product owner |
 
-No brief decision is superseded. Q1–Q9 are design decisions approved by the product owner on
+No brief decision is superseded. Q1–Q10 are design decisions approved by the product owner on
 2026-12-01.
 
 ## 📝 Migration & Backward Compatibility
