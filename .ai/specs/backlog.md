@@ -44,3 +44,7 @@ E01 Q6a's original four-primitive follow-up was split by the product owner's dom
 - #20/#22 own immutable pre-Checkout monetary snapshots, payment outcomes and fee/payout tests;
   #25 consumes the settings service/CLI and retains its manual-action shared-note criterion.
   Domain foundation alone does not close #17/#20/#22/#25. Tracker bodies were not changed.
+- [Mentor prices and slots](2026-12-01-mentor-prices-and-slots.md) (E02-S03 #17): needs E01
+  Phase 4, S01, S02 and both domain-foundation phases. Owes #20: book through `isOfferable`,
+  lock the slot, snapshot the price by slot duration. Owes #19: the `mentor_slot` source for
+  "most recent published availability". Owns the D18 readout (published stamp, Q12 misses, verdict).
