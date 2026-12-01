@@ -1,6 +1,6 @@
 # Mentor prices and 25/50-minute slots (E02-S03)
 
-Status: reviewed draft (2026-12-01): product owner answered Q1–Q10; cross-spec review corrections applied (see `.ai/analysis/2026-12-01-mentor-prices-and-slots-review.md`); design-only; implementation blocked on E01 Phase 4, S01, S02 and both domain-foundation phases (see Dependencies)
+Status: reviewed draft (2026-12-01): product owner answered Q1–Q10; cross-spec review corrections applied (see `.ai/analysis/2026-12-01-mentor-prices-and-slots-review.md`) and their product consequences approved as Q11–Q15; design-only; implementation blocked on E01 Phase 4, S01, S02 and both domain-foundation phases (see Dependencies)
 Issues: #17 (E02-S03), epic #9 (E02)
 Source: `.ai/specs/product-brief.md` (R01, R03, R08/D09, R13/D21, R14/D22, R17/D18 + D31, R21/D28), `.ai/specs/backlog.md`
 Extends: `.ai/specs/2026-12-01-domain-foundation.md` (Consumer contract 1, `Money`, pricing rules)
@@ -27,7 +27,8 @@ of a batch's first 20 publishing a bookable session within two weeks pauses invi
 
 Booking, payment and the price snapshot stay in E03-S02 (#20). Connect stays in E02-S04 (#18).
 Here "bookable" is the D18 offer-readiness predicate approved in Q6, not a claim that Checkout
-exists. #17 AC4 is split: this story proves publication/filter timing; #20 proves refusal at
+exists. Because of that gap, the founders send batch 1 only once E03-S02 (#20) is live too (Q15).
+#17 AC4 is split: this story proves publication/filter timing; #20 proves refusal at
 booking time. Record that handoff rather than claiming all of #17 is closed prematurely.
 Do not add Stripe fields, Checkout, reservations, payment states or booked-slot protections in
 this implementation; #20 owns those protections before enabling booking.
@@ -46,6 +47,11 @@ this implementation; #20 owns those protections before enabling booking.
 | Q8 | A rule between the 25- and 50-minute price? | **None.** Each price is checked only against its own bounds (D09: the mentor has full control; this closes domain-foundation Q12's handoff). |
 | Q9 | D18 evidence and readout | **Sticky stamp, advisory verdict.** "Published" = first bookable observation by a supported write, recorded once and never undone (normally the first bookable moment; accepted role-regrant exception below). Each non-revoked invitation gets exactly one outcome, and the batch verdict (threshold 5) is advisory, as S01's Q4a decided. |
 | Q10 | Re-invited mentor whose earlier batch window is still running (raised by the review) | **Accepted as rare.** Only the latest accepted invitation is stamped, so the earlier batch records "Not published" (see Edge Cases). No multi-invitation stamping. |
+| Q11 | Do unused places in the latest batch keep its D18 verdict Open? (cross-spec review) | **Yes.** Missed requires P + U + C < 5, with C = 20 − N for the latest batch only (D18: "of the first 20"). A partly sent batch has not failed yet; the copy names the unused places. Earlier batches have C = 0. |
+| Q12 | May an operator action turn a Missed verdict back to Open? (cross-spec review) | **Yes, the verdict stays live and advisory** (S01 Q4a). A reissued link or a revoke-and-replace recomputes it; no batch-finalization state is added. |
+| Q13 | Can a mentor delete an unbooked slot inside the 2-hour window? (cross-spec review) | **Yes, until it starts.** It is no longer offerable, so deleting it harms no one; E03-S02 adds "unless booked". |
+| Q14 | Can prices ship before slots and the D18 stamp? (cross-spec review) | **No. One release.** The three phases are internal checkpoints, so no publication happens before the recorder hooks are live. |
+| Q15 | Does batch 1 also wait for booking (#20)? (raised in the post-review grilling) | **Yes.** The founders send batch 1 only once E02-S02, this story and E03-S02 (#20, booking and Checkout) are live in production, so "bookable" is literally true during every D18 window. Connect (#18) is not part of the gate: R05 needs it only before the first payout (Q6). |
 
 ## 📝 Dependencies
 
@@ -58,9 +64,12 @@ this implementation; #20 owns those protections before enabling booking.
   merged. This spec changes code in both (see "Changes to S01/S02 code").
 - ⛔ **Domain foundation, Phases 1–2**: `@devmentor/core/money`, `app/src/domain/pricing.ts`,
   `session-duration.ts` and `OperatorSettingsService.current()`, with the seeded version 1 bounds.
-- **Release gate, carried over from the lessons and S01 grilling Q9.** The founders send batch 1
-  only once S02 and this story are live in production. Otherwise D18 measures the release
-  schedule. Nothing in this spec enforces the gate; S01's pre-batch note states it.
+- **Release gate, carried over from the lessons and S01 grilling Q9, extended by Q15.** The
+  founders send batch 1 only once S02, this story **and E03-S02 (#20)** are live in production.
+  Without S02/S03, D18 would measure the release schedule. Without #20, mentors would publish
+  times nobody can book, and their slots would expire unbooked during the window. Nothing in
+  this spec enforces the gate. S01's pre-batch note states it, and this story updates that note
+  (UI/UX).
 - **Unblocks:** E03-S01 (#19: list ordered by most recent published availability), E03-S02
   (#20: books a slot, snapshots the price) and the founders' D18 readout.
 
@@ -529,6 +538,10 @@ and a link "Set prices and times" → `/mentor/offer`.
   Here X = P + U + C; P includes successes already achieved, U current invitees who can still
   succeed and C unused places. C is a separate capacity hint and never changes outcome totals.
 - S01's denominator labels stay unchanged.
+- **S01 pre-batch note (Q15)**, shown before batch 1 is started, now reads: "Send batch 1 links
+  only once mentors can publish and mentees can book sessions (E02-S02, E02-S03 and E03-S02
+  live). The two-week clock starts when a founder approves the mentor's profile." This also
+  corrects S01's original "starts when a mentor accepts" to D31's approval start.
 
 **S02 copy changed:**
 - The delete confirmation checkbox reads "I understand this deletes my profile, prices and open
@@ -799,7 +812,8 @@ force. `withMentorLock` is behaviour-preserving, and the same tests pin it.
   - S02 `save` takes the invitation lock first;
   - S02 approval and S01 acceptance gain a stamp;
   - the batch summary replaces S02's overlapping counters;
-  - the profile delete copy now includes prices and times.
+  - the profile delete copy now includes prices and times;
+  - S01's pre-batch note names E03-S02 as part of the gate and the approval start (Q15).
 
   All of this lands in this story's PR on top of the merged S01/S02 code, and each change is
   pinned by the Delta's frozen tests. No product decision of S01/S02 is reversed. The S02 counters
@@ -823,8 +837,8 @@ force. `withMentorLock` is behaviour-preserving, and the same tests pin it.
 | R13/D21 | Slots give #19 its "most recent published availability" (`mentor_slot.created_at` of offerable slots) | product owner |
 | R17/D18 + D31 | Stamp = published; window from approval; threshold 5 of non-revoked; advisory | product owner |
 
-No brief decision is superseded. Q1–Q10 are design decisions approved by the product owner on
-2026-12-01.
+No brief decision is superseded. Q1–Q15 are design decisions approved by the product owner on
+2026-12-01. Q15 tightens the S01 Q9 operational release gate; it changes no code rule.
 
 ## 📝 Migration & Backward Compatibility
 
@@ -950,8 +964,8 @@ frozen tests.
       a reissue that turns Missed back into Open; C for empty/partial latest batches versus
       earlier batches, and revocation/replacement with partition totals preserved.
 
-    Update `/backend/invitations` (badges, counts, verdict), and update the step-9 tests to the
-    new scenarios. E2E in `tests/invitations.e2e.ts`:
+    Update `/backend/invitations` (badges, counts, verdict, the Q15 pre-batch note), and update
+    the step-9 tests to the new scenarios. E2E in `tests/invitations.e2e.ts`:
     - accept → approve → prices → slot → stamp shown;
     - back-dated published-late, Q12-miss and verdict cases;
     - `pageErrors()` is empty.
@@ -961,7 +975,8 @@ frozen tests.
     - **BACKWARD_COMPATIBILITY.md:** §1, §2 and §3 entries.
     - **#20 spec handoff, recorded in the journal:** call `isOfferable` at booking, lock the slot,
       refuse deleting booked slots, exclude booked slots from the cleanup, and snapshot the price
-      by the slot's duration.
+      by the slot's duration. #20 is part of the batch-1 release gate (Q15); its release replaces
+      "Booking opens soon" on the public page and in the Q5 notice.
 13. **Archive the Delta:**
     - create `.ai/specs/capabilities/mentor-offer.md`;
     - apply the MODIFIED requirement to `.ai/specs/capabilities/mentor-invitations.md`;

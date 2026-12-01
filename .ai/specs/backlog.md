@@ -52,3 +52,5 @@ E01 Q6a's original four-primitive follow-up was split by the product owner's dom
   publication/filter timing is delivered here; booking-time refusal is verified in #20.
   The three S03 implementation phases are internal checkpoints in one release, so recording
   is active before offers are usable in production.
+  Batch 1 is sent only once E02-S02, E02-S03 and E03-S02 (#20) are live (S03 Q15); Connect (#18)
+  is not part of that gate.

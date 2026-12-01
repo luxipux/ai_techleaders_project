@@ -27,3 +27,8 @@ Status: in-progress
 - Decisions/pitfalls: preserve Q1–Q10, Q12 UTC-date precedence and sticky evidence; account for latest-batch unused capacity outside N, fix grid/DST/deletion/settings criteria, extract locks before writers and release all evidence hooks together. #18/#20 remain separate; no application code changed.
 - Verified: lint, typecheck, test:coverage (154 tests, 100% all metrics), build in default and NODE_ENV=test; five Warsaw Intl oracles and both 25-minute DST ranges; git diff --check. Integration not run for this docs-only change. Sandbox wrapper failed before execution; approved commands ran successfully in /workspace.
 - Remaining: upstream implementations and S03 implementation/production verification. Review task complete; this design journal remains in-progress until delivery. Local commit only; no push or tracker mutation.
+
+## 2026-12-01 — Post-review product decisions (Q11–Q15) and design PR
+- Covers: grilling after review 692c5fc. The product owner approved the review's product consequences as Q11 (latest-batch capacity C keeps the verdict Open), Q12 (verdict stays live/advisory), Q13 (delete an unbooked slot until it starts) and Q14 (one release), and added Q15: batch 1 waits for E03-S02 (#20) too; Connect is not part of the gate.
+- Spec: decision table, TLDR, Dependencies release gate, S01 pre-batch note copy (also corrects "clock starts at acceptance" to D31's approval), Risks, step 11/12 and Decisions in play updated; backlog note; lesson on release gates matching the measured predicate.
+- Verified: docs-only; git diff --check clean. Remaining: design PR review/merge; implementation after the upstream dependencies.
