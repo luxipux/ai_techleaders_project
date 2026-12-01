@@ -46,6 +46,9 @@ E01 Q6a's original four-primitive follow-up was split by the product owner's dom
   Its revision fence guards overlapping remote observations; #18 owns the first real-handler
   database race/failure tests. #20/#22 own recoverable external operations and payout execution;
   Connect does not change S03’s existing D18 predicate/stamps.
+  Post-review product-owner decisions (Q8–Q13): #18 also owes a `payments:connect -- refresh`
+  reconcile CLI, a backfill of earlier ignored account events and friendly copy for exhausted
+  fence retries. #20 reassesses per-object fencing and the hosting timeout before live mode.
 - #20/#22 own immutable pre-Checkout monetary snapshots, payment outcomes and fee/payout tests;
   #25 consumes the settings service/CLI and retains its manual-action shared-note criterion.
   Domain foundation alone does not close #17/#20/#22/#25. Tracker bodies were not changed.

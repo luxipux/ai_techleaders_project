@@ -42,3 +42,4 @@ Don't duplicate: if a lesson already exists, update it instead.
 - [2026-12-01-webhook-refetch-and-claim-ordering](lessons/2026-12-01-webhook-refetch-and-claim-ordering.md) — re-fetch needs a transactional revision fence (corrected on second review); claim CHECKs, Connect other-mode acks, rollback-aware timeouts and allowlisted logs
 
 - [2026-12-01-webhook-observation-fences](lessons/2026-12-01-webhook-observation-fences.md) — fence observations with a transactional revision and refetch on conflict; lifecycle no-ops cannot prove remote writes
+- [2026-12-01-review-fixes-hide-product-choices](lessons/2026-12-01-review-fixes-hide-product-choices.md) — surface review fixes that change runbooks, delays, retention or forever-table shape to the product owner; sum every timeout and lock wait into a stated budget

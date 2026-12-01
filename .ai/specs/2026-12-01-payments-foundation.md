@@ -4,7 +4,8 @@ Status: ready for implementation after prerequisites (2026-12-01 technical revie
 The product owner answered Q1–Q7 and the retention/test-delegation follow-ups. The second
 review replaces the unsound fetch-timestamp guard with revision-fenced reconciliation, narrows
 transition idempotency, and corrects signature, replay, recovery and test contracts.
-See `.ai/analysis/pre-implement-2026-12-01-payments-foundation.md`. Design-only. Implementation is
+See `.ai/analysis/pre-implement-2026-12-01-payments-foundation.md`. The product owner approved
+those review changes and decisions Q8–Q13 in a follow-up grilling (2026-12-01). Design-only. Implementation is
 blocked on E01 Phase 2 (both phases here) and E01 Phase 4 (the CLI step); see Dependencies.
 Issues: owed by #8 (E01, Q6a) through domain-foundation Q1; consumed by #18 (E02-S04) first, then #20, #21, #22, #24, #26
 Source: `.ai/specs/product-brief.md` (R05/D04, R09/D10, R10/D11, R18/D19), `.ai/specs/backlog.md`
@@ -28,6 +29,8 @@ webhooks.
   Failures return 500 so Stripe retries. Founders list and replay events that stay failed with
   `npm run payments:webhooks`. Only event metadata is stored. Handlers re-fetch the current object
   from Stripe, so duplicate, retried and out-of-order deliveries all converge on the same result.
+  A shared revision fence discards a stale fetch; the request retries it in-process up to three
+  times within a 10-second budget before answering 500.
   This adds the official `stripe` SDK. Live keys are refused until E03-S02 (#20).
 
 ## 📝 Resolved product decisions (product owner, 2026-12-01)
@@ -41,6 +44,12 @@ webhooks.
 | Q5 | Failure visibility for founders | **CLI plus structured error logs.** Stripe emails account admins about failing endpoints. Founders check `list` in their daily D19 routine. No mailer or `/backend` page. |
 | Q6 | Event payload storage | **Metadata only:** id, source, type, livemode, connected account, object id, Stripe creation time, status, attempts, error code, timestamps. Handlers and replay re-fetch the current object from Stripe. |
 | Q7 | New dependency | **Approved: the official `stripe` Node SDK** (pinned API version) and three `STRIPE_*` env vars. Test-mode keys only; live keys are a startup error until #20's spec lifts the guard. |
+| Q8 | One global revision fence or one per Stripe object? (post-review) | **One global fence for this foundation.** Rare harmless conflicts between unrelated events are accepted at D16 volume. #20 must reassess per-object fencing before live payments, together with its alerting reassessment. |
+| Q9 | Recovery after Stripe's 30-day event retention (post-review) | **No direct status SQL.** #18 ships a reviewed refresh/reconcile CLI for Connect accounts (it reuses #18's initial-refresh and backfill path). #20/#22 decide their own in their specs. |
+| Q10 | Ordered transition history (post-review) | **Add a per-subject `seq` now.** It is unique per (`lifecycle`, `subjectId`) and assigned under the subject's row lock, so dispute history (#26) is reliably ordered from the first row. |
+| Q11 | Replay audit scope (post-review) | **Audit every syntactically valid replay attempt**, including refusals and retrieve failures, with `forever` retention. |
+| Q12 | Fence conflicts in-request (post-review) | **A shared bounded retry helper with up to 3 attempts**, used by webhooks and user refreshes. When the attempts run out, a webhook answers 500 and #18 shows the mentor a friendly "Stripe is still updating your account; refresh in a moment" message, never a raw error. |
+| Q13 | Where #18's new obligations are recorded (post-review) | **This spec and `backlog.md` only.** Comment on tracker #18 when its spec starts. |
 
 ## 📝 Dependencies
 
@@ -276,7 +285,7 @@ class LockTimeoutError extends AppError          // code "lock_timeout", 503, re
    from input. A racing transition blocks until the other transaction ends, then reads the
    committed row, so exactly one of two racers sees the old status.
    - **Bounded wait.** Before the lock, save `current_setting('lock_timeout')` and call
-     `set_config('lock_timeout', '5s', true)`. On success restore the saved value before continuing. On SQL failure the transaction is
+     `set_config('lock_timeout', '1s', true)`. On success restore the saved value before continuing. On SQL failure the transaction is
      aborted: propagate the original error and require the owner to roll back; do not issue
      restoration SQL in the aborted transaction. `SET LOCAL` is reset by rollback. Never catch
      the error and continue that transaction.
@@ -287,7 +296,9 @@ class LockTimeoutError extends AppError          // code "lock_timeout", 503, re
      request). This is state convergence, not a durable request-idempotency receipt.
    - `status ∈ from` → run `UPDATE t SET status = $to, status_changed_at = $now[, updated_at =
      $now] WHERE id = $1`. Then insert a `StateTransition` with
-     `from = status`. Refresh a managed instance of the subject if the identity map holds one.
+     `from = status` and `seq = 1 + COALESCE(MAX(seq), 0)` for (`lifecycle`, `subjectId`), read in
+     the same statement (`INSERT … SELECT`). The subject row lock serializes writers, and the
+     unique index rejects any violation of that serialization instead of silently reordering. Refresh a managed instance of the subject if the identity map holds one.
      Return `changed`.
    - Otherwise → `InvalidTransitionError` with the current `from`. The caller decides whether it
      is a 409 to a user, or a handler bug that should fail the event.
@@ -340,6 +351,11 @@ make the move. A mentee's "cancel" goes through `defineAction` + policy first, a
    owns actual payout suppression/execution. This spec changes no profile approval, price, slot,
    D18 predicate/stamp or batch release gate from S01–S03. Connect is excluded from S03 Q6/Q15’s
    existing predicate; changing it requires a separate explicit decision and preserves old stamps.
+7. **#18's owed obligations (Q9, Q12, consumer contract 4).** A `payments:connect -- refresh`
+   CLI (reviewed reconcile path for one mentor or all, using `reconcile()` and the lifecycle;
+   audited); a backfill for accounts whose `account.updated` events were `ignored` before its
+   handler existed; the first real-handler race, failure/retry and fence-conflict integration
+   tests; and the mentor-facing copy for an exhausted fence retry.
 
 ### Webhook processing (`WebhookProcessor`, scoped)
 
@@ -395,8 +411,8 @@ Steps for `receive` (`replay` validates its retrieved event at steps 2–3 befor
 5. **Load.** Find the handler by (`source`, `type`).
    - No handler → outcome `ignored`; skip to step 6 without calling Stripe.
    - Otherwise read the global reconciliation revision below from a fresh scalar query, then
-     run `handler.load` outside any transaction. Carry that exact bigint value into step 6. The Stripe client uses `timeout: 8000`
-     and `maxNetworkRetries: 1`. If it throws → record failure (step 8) with code `load_failed`
+     run `handler.load` outside any transaction. Carry that exact bigint value into step 6. The Stripe client uses `timeout: 3000`
+     and `maxNetworkRetries: 0` (the retry helper below owns retries and the time budget). If it throws → record failure (step 8) with code `load_failed`
      or the `AppError` code.
 6. **Claim and apply,** in one `em.transactional` (READ COMMITTED), with one `now`:
    - `INSERT INTO stripe_event (…, status = :outcome, attempts = 1, first_received_at =
@@ -445,11 +461,12 @@ one global fence across both endpoints/replay deliberately favors correctness ov
    revision = :observed RETURNING revision` with bound bigint input. A concurrent update blocks
    and PostgreSQL re-checks its predicate after the other commit under READ COMMITTED.
 3. No returned row → `ReconciliationConflictError` (internal code `reconciliation_conflict`,
-   retryable). Roll back the claim; record failed on the separate fork; answer **500**, so
-   Stripe/replay re-fetches on the next attempt. Never acknowledge a discarded snapshot as
+   retryable). Roll back the claim and retry through the helper (step 5). Once it is
+   exhausted, record failed on the separate fork and answer **500**, so Stripe/replay
+   re-fetches on the next delivery. Never acknowledge a discarded snapshot as
    processed. A row returned permits `apply`, even for an unchanged lifecycle state; the revision
    increment commits with effects. Handler failure rolls both back. No handler/duplicate means
-   no fence update. Use a scoped 5 s SET LOCAL lock timeout with the same success/rollback
+   no fence update. Use a scoped 1 s SET LOCAL lock timeout with the same success/rollback
    discipline as LifecycleService. Revision overflow is a logged 500, never wrap/reset.
 4. All reconciliation/backfill entry points use this read-before-fetch and transactional
    compare-and-advance protocol. `StripeReconciliationService` is scoped, injected from
@@ -457,8 +474,9 @@ one global fence across both endpoints/replay deliberately favors correctness ov
    `advance(observed: bigint): Promise<void>` requires the caller’s transaction, flushes pending
    UoW writes, runs the conditional update, restores SET LOCAL on success and throws
    `ReconciliationConflictError extends AppError` (409 `reconciliation_conflict`) on mismatch.
-   Webhook processing maps that conflict to 500; an initial user refresh discards the snapshot
-   and returns a retryable conflict without writes. Register `stripeReconciliation` and
+   After the retry helper (step 5) is exhausted, webhook processing maps the conflict to 500; a
+   user refresh discards the snapshot and returns a retryable conflict without writes, which the
+   consumer shows as friendly copy (Q12). Register `stripeReconciliation` and
    `webhookProcessor` as scoped cradle services; process-wide config/Stripe client are asValue.
    Unit tests cover missing row, transaction preconditions and bigint boundary/overflow mapping.
    Expose the shared service so #18’s initial
@@ -473,10 +491,31 @@ observation timestamp. If Stripe changes after a completed fetch, the next event
 #22 still revalidates payout capabilities at its recoverable operation boundary.
 
 A global fence may cause harmless conflicts between unrelated objects. At 10–100 events/week,
-Stripe retries plus the failure CLI are the accepted recovery path (Q4/Q5). Per-subject fencing
-is a future separately reviewed optimization. No session lock, long transaction or network call
-inside a transaction is introduced. Hosting timeouts must cover the SDK’s configured network
-retry budget plus 5 s database lock wait; measure and document that bound before release.
+the in-request retry helper, then Stripe retries and the failure CLI, are the accepted recovery
+path (Q4/Q5/Q8). #20 reassesses per-object fencing before live payments (Q8). No session lock,
+long transaction or network call inside a transaction is introduced.
+
+5. **Bounded retry helper (Q12).** `StripeReconciliationService.reconcile(load, apply, { deadline })`
+   runs observe → `load` (outside a transaction) → transaction with `advance` + `apply`. On
+   `ReconciliationConflictError` only, it starts again from observe, with **at most 3 attempts**.
+   Any other error propagates at once. The webhook processor runs its claim inside the same
+   per-attempt transaction, so a conflicted attempt rolls back its claim too. Only the final
+   outcome is recorded: a conflict that a later attempt resolves is never written as `failed`.
+   Webhooks and #18's user refresh use this helper; nothing else re-implements the loop.
+
+**Time budget.** Stripe documents no fixed webhook response timeout, only that endpoints must
+answer quickly. We target a worst case of about **10 s** per request:
+- the Stripe client uses `timeout: 3000` and `maxNetworkRetries: 0`;
+- every lock wait in an attempt's transaction (event claim, fence, lifecycle row) uses
+  `SET LOCAL lock_timeout = '1s'`, with the same success/rollback discipline as
+  LifecycleService; real waits at this volume are milliseconds;
+- the helper starts a new attempt only while at most 4 s have elapsed since the request began,
+  measured with `clock.now()`. Worst case: 4 s (earlier attempts) + 3 s fetch + 3 × 1 s lock
+  waits = 10 s. Query time is negligible beside these waits.
+A timeout gives the same result as any other failure: rollback, `failed`, 500. If Stripe gives up
+before we answer but our transaction commits, its next delivery is a `duplicate` (200). This is
+safe because `apply` performs no external writes. Before #20 enables live mode, the hosting
+platform's request limit must be confirmed ≥ 15 s; that is recorded as a #20 release gate.
 
 ### Routes and configuration
 
@@ -522,7 +561,7 @@ retry budget plus 5 s database lock wait; measure and document that bound before
 
 | Entity (table) | Fields | Constraints / notes |
 |---|---|---|
-| `StateTransition` (`state_transition`) | `id` uuid PK (`gen_random_uuid()`), `lifecycle` text, `subjectId` uuid, `transition` text, `fromState` text, `toState` text, `actorKind` text (`user \| cli \| system \| stripe`), `actorUserId` uuid?, `actorLabel` text?, `stripeEventId` text?, `occurredAt` timestamptz | No `baseProperties` (append-only, so no `updatedAt`). CHECKs: `fromState <> toState`; `actorKind` in the four values; `actorUserId` not null iff `actorKind = 'user'`; `stripeEventId` not null iff `actorKind = 'stripe'`. Index (`lifecycle`, `subjectId`, `occurredAt`). No FKs: subjects live in many tables, and history outlives them. Triggers reject UPDATE, DELETE and TRUNCATE. Kept forever (Q3). |
+| `StateTransition` (`state_transition`) | `id` uuid PK (`gen_random_uuid()`), `lifecycle` text, `subjectId` uuid, `transition` text, `fromState` text, `toState` text, `actorKind` text (`user \| cli \| system \| stripe`), `actorUserId` uuid?, `actorLabel` text?, `stripeEventId` text?, `occurredAt` timestamptz, `seq` int | No `baseProperties` (append-only, so no `updatedAt`). CHECKs: `seq >= 1`; `fromState <> toState`; `actorKind` in the four values; `actorUserId` not null iff `actorKind = 'user'`; `stripeEventId` not null iff `actorKind = 'stripe'`. Unique index (`lifecycle`, `subjectId`, `seq`) also serves history reads in causal order (Q10). No FKs: subjects live in many tables, and history outlives them. Triggers reject UPDATE, DELETE and TRUNCATE. Kept forever (Q3). |
 | `StripeEvent` (`stripe_event`) | `id` text PK (`evt_…`), `source` text (`platform \| connect`), `type` text, `livemode` bool, `accountId` text?, `objectId` text?, `stripeCreatedAt` timestamptz, `status` text (`processed \| ignored \| failed`), `attempts` int ≥ 1, `lastErrorCode` text?, `firstReceivedAt`, `lastAttemptAt`, `processedAt` timestamptz? | CHECKs: status values; `processedAt` not null iff status ≠ `failed`; `lastErrorCode` not null iff status = `failed`; `accountId` not null iff `source = 'connect'`. Partial index on `lastAttemptAt` `WHERE status = 'failed'` for `list`. A status lifecycle of its own, but deliberately **not** built on `LifecycleService` (its failure write happens outside the transaction, and per-event history would duplicate the row). Kept with no cleanup (see Risks). |
 
 | `StripeReconciliation` (`stripe_reconciliation`) | `id` smallint PK = 1, `revision` bigint ≥ 0 | No `baseProperties`; singleton seed in Phase 2 migration. Revision advances only in the effects transaction, never reset/cleaned up. CHECK id = 1 and revision ≥ 0. No PII or relations. |
@@ -695,21 +734,21 @@ This foundation closes no story criterion by itself.
 |---|---|
 | Same event delivered twice concurrently | The second claim blocks on the first's row lock. It then gets no row (the first committed) → 200 `duplicate`. If the first rolled back, the second claims and processes. Effects happen exactly once. |
 | Out-of-order `account.updated` (older one arrives last) | Revision-fenced `load` re-fetches current state; delivery creation time never authorizes a downgrade. Ready/restricted reverse transitions remain consumer-defined. |
-| Overlapping events fetch one object | Both may load, but only one snapshot with a given observed revision commits. The loser fails 500 and re-fetches on retry; no stale snapshot is permanently acknowledged as success. |
+| Overlapping events fetch one object | Both may load, but only one snapshot with a given observed revision commits. The loser re-observes and re-fetches in-request (up to 3 attempts within the time budget), then fails 500 for Stripe's retry; no stale snapshot is ever acknowledged as success. |
 | A user transition races a webhook transition on the same record | The row lock serializes them. The loser sees `unchanged` (same target) or `InvalidTransitionError`. A user gets a 409 message from the consumer. For a webhook the error fails the event, and Stripe's retry re-fetches and applies the then-current state. |
-| Lock held longer than 5 s | `LockTimeoutError` (503). A webhook gets 500 and is retried; a user action gets a generic retry message. Success restores the prior setting; failure rolls back the transaction and resets SET LOCAL without masking 55P03. |
+| Lock held longer than 1 s | `LockTimeoutError` (503). A webhook gets 500 and is retried; a user action gets a generic retry message. Success restores the prior setting; failure rolls back the transaction and resets SET LOCAL without masking 55P03. |
 | Stripe API down during `load` | No transaction is opened, the row is recorded `failed` (`load_failed`) → 500. Stripe retries; replay works once Stripe is back. |
 | Database down | Claim fails → 500, and failure recording fails too (both logged). Stripe retries. No rollback claim is made for an uncertain commit acknowledgement; retry observes committed success or retries failed work. |
 | Process crash after commit, before the 200 | Stripe retries → `duplicate` → 200. No double effect. |
 | Process crash mid-transaction | Rollback leaves no row (or the previous `failed` row). Stripe retries. |
-| Event fails beyond Stripe's retry window (live: 3 days; test: a few hours) | The row stays `failed`. Founders see it in `list` (Q5) and run `replay` within Stripe's 30-day event retention. After that, the consumer supplies a reviewed reconciliation command using the same revision fence/lifecycle and current Stripe object; direct status SQL is forbidden. Manual external compensation stays in the R18 note. |
+| Event fails beyond Stripe's retry window (live: 3 days; test: a few hours) | The row stays `failed`. Founders see it in `list` (Q5) and run `replay` within Stripe's 30-day event retention. After that, the consumer's reviewed reconcile CLI (Q9; #18 ships `payments:connect -- refresh`) re-fetches the current Stripe object through the same fence and lifecycle; direct status SQL is forbidden. Manual external compensation stays in the R18 note. |
 | Endpoint misconfigured (wrong secret, live endpoint pointed at a test app) | Every delivery gets 400; nothing is stored. Stripe emails the account admins about the failing endpoint (Q5). Fix the config; Stripe's retries or a Dashboard resend deliver again. |
 | Handler deployed for a type that had earlier `ignored` deliveries | Ignored rows stay ignored; `replay` refuses them (`not_replayable`). The new handler's spec must decide on a backfill (e.g. #18 reads each account's current state). |
 | Payload over 512 KiB | 413; Stripe retries and then fails. Stripe events are far smaller; a 413 in logs signals abuse or a misroute. |
 | Flood of unsigned requests | Each is rejected after an HMAC check with no DB access. Rate limiting stays with the hosting proxy; no app throttle is added. |
 | `transition` called outside a transaction | Programming error thrown in unit tests; never a silent partial write. |
 | Transition to a state the record is already in, via another transition name | `unchanged` (the target is reached) with no history row. A consumer that needs to know *which* transition reached it reads the history. |
-| Clock skew between instances | `occurredAt` uses the operation's `now`. Neither clock time nor random UUID order proves causal order. Add a per-subject sequence if a consumer needs ordered replay; history timestamps are informational, and readers must not infer final state by sorting them. |
+| Clock skew between instances | `occurredAt` uses the operation's `now` and is informational: clock time cannot prove causal order. Ordered reads use `seq`, which the subject row lock assigns (Q10). |
 | E2E without real Stripe | Tests use dummy `sk_test_`/`whsec_` values and send only unhandled types, so no network call happens. Signatures are computed with Node `crypto` (`t=…,v1=HMAC-SHA256(secret, "t.body")`). |
 
 ## 📝 Risks & Impact Review
@@ -719,7 +758,8 @@ This foundation closes no story criterion by itself.
   its own PR that re-runs every handler's tests.
 - **Live-mode release gate.** Refusing live keys means nothing here can take real money. #20's
   spec must remove the guard and re-check the 30-day replay and failure-runbook assumptions for
-  live mode. That spec is also where the VAT/labelling answer (domain-foundation Q11) lands.
+  live mode. It must also reassess per-object fencing (Q8) and confirm that the hosting request
+  limit covers the 10 s webhook budget with margin (≥ 15 s). That spec is also where the VAT/labelling answer (domain-foundation Q11) lands.
 - **No alerting (Q5, accepted).** A failed event is noticed through `list`, logs or Stripe's
   emails, not a push alert. At 1.0 volume (D16: ~10 sessions/week) a daily check bounds the delay
   to one day. That is enough for Connect readiness, but #20 must reassess it for
@@ -751,6 +791,10 @@ confirmed two follow-up choices after the review (2026-12-01):
 - **`stripe_event` has no cleanup job.** It is consistent with Q3/Q6 (ids only), and it avoids a
   second scheduled command.
 - **#18 owns the first DB-level race and handler-failure integration tests** (consumer contract 4).
+
+The product owner approved the second review's changes and Q8–Q13 on 2026-12-01 (see Resolved
+product decisions). The 10 s time budget is a technical correction made by the author, not a
+product decision.
 
 No product-brief decision is superseded.
 
@@ -794,7 +838,7 @@ unit-tested, and schema-tested end to end. No consumer exists yet.
 1. **`packages/core/src/lifecycle.ts` + `lifecycle.test.ts`.** Add `"./lifecycle"` to
    `core/package.json#exports` and BC §1. Tests cover:
    - every definition-time rejection (names, duplicates, unknown states, empty `from`,
-     self-loops, unreachable states);
+     self-loops, unreachable states and disconnected cycles);
    - the deep freeze;
    - `targetOf`/`canTransition`/`isTerminal` on a sample definition;
    - `InvalidTransitionError`'s code, status and fields;
@@ -807,13 +851,15 @@ unit-tested, and schema-tested end to end. No consumer exists yet.
      append-only triggers by hand (UPDATE/DELETE row triggers + a TRUNCATE statement trigger).
      Commit the snapshot.
    - E2E `tests/state-transition.e2e.ts` (via `pg` on the e2e database): insert a valid row; each
-     of UPDATE, DELETE and TRUNCATE fails; each CHECK rejects its violating insert.
+     of UPDATE, DELETE and TRUNCATE fails; each CHECK rejects its violating insert; a duplicate
+     (`lifecycle`, `subjectId`, `seq`) is rejected.
 3. **`packages/app/src/server/lifecycle/`.**
    - `lifecycle-service.ts` and `transition-actor.ts`; register `lifecycle` as `.scoped()` in
      `Cradle`/`buildContainer()`.
    - Unit tests with a fake EM cover:
      - not-in-transaction throws; flush before the lock; one `now`;
-     - changed: history row fields per actor kind, managed instance refreshed;
+     - changed: history row fields per actor kind, `seq` 1 for the first and max+1 for later
+       transitions (bound in the same INSERT … SELECT), managed instance refreshed;
      - `NotFoundError`, `unchanged` and
        `InvalidTransitionError`; delayed cycle repeat documented as requiring consumer guards;
      - `lock_timeout` restored on success; no SQL after a failed statement until rollback; `55P03` →
@@ -835,8 +881,8 @@ claim that those consumer integration guarantees have already passed.
    - Add `stripe` to `@devmentor/app` dependencies.
    - `stripe-config.ts` + tests: all unset → disabled; partial → error naming variables; malformed
      prefixes; live key → error mentioning #20; no value in any message.
-   - `stripe-client.ts` (`globalSingleton`, `STRIPE_API_VERSION`, timeout 8000, `maxNetworkRetries`
-     1) + test with `clearGlobalSingleton`.
+   - `stripe-client.ts` (`globalSingleton`, `STRIPE_API_VERSION`, timeout 3000, `maxNetworkRetries`
+     0) + test with `clearGlobalSingleton`.
    - Validate in `register()`. Update `.env.example` and BC §4.
 5. **`StripeEvent` and `StripeReconciliation` entities + migration** `--name stripe-event`
    with CHECKs, partial index and the singleton seed; entity tests; snapshot. E2E asserts the
@@ -859,6 +905,9 @@ claim that those consumer integration guarantees have already passed.
    - revision read before `load`, bound exact bigint, conditional increment in effects transaction,
      same EM for claim/fence/apply, no fence for duplicate/ignored, conflict → rollback/500/refetch;
    - missing singleton, overflow, SET LOCAL timeout/rollback and ambiguous commit acknowledgement;
+   - retry helper (`reconcile`): conflict then success commits once and records no `failed`;
+     three conflicts → 500 with one `failed` increment; no new attempt after 4 s elapsed
+     (fixedClock); a non-conflict error is not retried; each attempt re-observes and re-loads;
    - Connect other-mode → 200 with no write, platform other-mode → 400;
    - apply throws → rollback, failure upsert on a separate fork, 500;
    - failure-recording throws → still a 500 with both logged;

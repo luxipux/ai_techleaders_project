@@ -27,3 +27,9 @@ Status: done
 - Decisions/pitfalls: timestamp ordering disproved; use a transactional bigint revision fence with rollback/500/refetch, narrow cycle-idempotency, retain recoverable external operations in #20/#22, correct signature/mode/replay/log/timeout contracts and earlier lesson advice.
 - Verified: lint, typecheck, build and test:coverage pass (154 tests, all coverage metrics 100%); git diff --check and relative document links pass. Docs-only: no integration run or payment implementation.
 - Remaining: design task complete; implementation still waits for E01 Phase 2 and CLI runtime prerequisites. #18 owes first actual-handler database race/rollback proofs; #20/#22 own payment/payout recovery. Local commit only; no push, tracker writes or changes to the unrelated settings edit.
+
+## 2026-12-01 — Product-owner grilling after the second review, design PR
+- Covers: the product owner approved the second review's changes and decided Q8–Q13. Global fence kept (#20 reassesses per-object). #18 ships a `payments:connect -- refresh` reconcile CLI instead of manual SQL. Per-subject `seq` added to `state_transition`. Every replay attempt audited forever. In-request fence retry helper (3 attempts). #18 obligations recorded in spec/backlog only. Author fix: 10 s worst-case budget (Stripe 3 s timeout with no SDK retries, 1 s lock waits for claim/fence/row, new attempt only before 4 s).
+- Decisions/pitfalls: Stripe documents no fixed webhook timeout, so a late commit must stay safe (`duplicate`). The claim's row lock was missing from the first budget draft. Lesson added on review fixes that hide product choices.
+- Verified: lint, typecheck and test:coverage pass (154 tests, 100% coverage); git diff --check clean. Docs-only, so no build or integration run.
+- Remaining: design PR opened (Refs #18, #9); implementation waits for E01 Phase 2/4.

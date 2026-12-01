@@ -73,3 +73,14 @@ specified here are implementation obligations, not tests claimed to have run dur
 Readiness: go
 Report: .ai/analysis/pre-implement-2026-12-01-payments-foundation.md
 Spec: .ai/specs/2026-12-01-payments-foundation.md
+
+## Product-owner follow-up — 2026-12-01
+
+A grilling session after this review surfaced product choices that the fixes implied. The
+product owner approved the review changes and decided Q8–Q13 (spec, Resolved product
+decisions): keep the global fence (#20 reassesses), #18 ships a reconcile CLI instead of manual
+SQL, add a per-subject `seq` to `state_transition`, audit every replay attempt, retry a fence
+conflict in-request up to 3 times, and record #18 obligations in the spec and backlog only. The
+author also replaced the unbounded timeout note with a 10 s worst-case budget. Stripe documents
+no fixed webhook timeout; late commits dedupe as `duplicate`. Readiness stays **go**, with the
+same E01 prerequisites.
