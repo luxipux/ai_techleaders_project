@@ -22,3 +22,9 @@ Status: done
 - Decisions/pitfalls: full agreements for cross-border Connect; fenced reset eligibility plus durable delete authorization; safe early-webhook attachment, actionable/ever-ready/missing mapping, User serialization for D18, distinct visibility/bookability, fixed-cutoff backfill and explicit #22 payout-hold handoff. No new payout execution or D18 gate; Stripe's non-atomic retrieve/delete limit remains explicit.
 - Verified: lint, typecheck, build and coverage pass (154 tests, 100% all metrics); diff whitespace clean. Docs-only: new Stripe/DB/browser oracles are requirements for implementation, not tests claimed run here. Independent second reviews applied. Unrelated .claude/settings.json excluded.
 - Remaining: E01/S02/S03/payments implementation and pinned SDK/platform smoke gate, then the implementation phases and #22 actual payout-hold proof. This review commit is local only; no push.
+
+## 2026-12-01 — post-review product decisions (Q17–Q24)
+- Covers: grilling after review 346a6df; product owner approved Q17–Q24. `full` agreement for every country (Stripe docs forbid cross-border payouts to `recipient` accounts). EEA + UK kept, with Stripe pricing confirmation as a pre-live gate. Pre-approved country narrowing before live. Ever-ready reset only for an account Stripe confirms missing. D18 unchanged. New `connect_adoption_needed` copy. #18 closes when its phases ship, with AC2 moved to #22. Audit retention `forever`.
+- Decisions/pitfalls: the original Q5 fee rationale was unverified (Stripe PL pricing says cross-border "from 0.25%"); lesson added. The ever-ready missing path needs no reset intent or DELETE because a deleted Stripe account can't come back. Backlog note updated.
+- Verified: lint, typecheck, test:coverage and build (see commit); docs-only, so no integration run.
+- Remaining: same implementation prerequisites; the Q23 tracker comments happen when the phases ship. Design PR opened (Refs #18, #28, #9).

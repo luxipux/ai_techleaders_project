@@ -70,7 +70,10 @@ E01 Q6a's original four-primitive follow-up was split by the product owner's dom
   Fulfils payments-foundation contract 7 (refresh CLI, `refresh --all` backfill, real-DB proofs).
   Amends S03: `unsupported`/`rejected` payout accounts make a mentor non-bookable (stamps kept).
   Owes #20: evaluate the full `isBookable` (incl. payout-blocked) at booking. Owes #22:
-  `ConnectReadiness` plus the actual held/not-sent payout test (#18 AC2 remains owed by #22).
+  `ConnectReadiness` plus the actual held/not-sent payout test (#18 AC2 moves into #22's
+  acceptance criteria and #18 closes when its phases ship, Q23).
   #20’s existing #18 dependency ships the amended predicate before batch 1; onboarding completion
   is optional. Epic #9's "with Connect onboarding" outcome is tracker drift (not edited).
-  Pre-live: DAC7/tax with the accountant next to domain-foundation Q11.
+  Pre-live: DAC7/tax with the accountant next to domain-foundation Q11, and Stripe-confirmed
+  cross-border/FX payout pricing for the PL platform (Q18). `full` service agreement for every
+  country (Q17).

@@ -2,7 +2,8 @@
 
 Status: reviewed design; go for implementation after prerequisites (2026-12-01 cross-spec review).
 The original draft was no-go; fixes and verification gates are recorded in
-`.ai/analysis/pre-implement-2026-12-01-stripe-connect-onboarding.md`. Q1–Q16 remain the product decisions.
+`.ai/analysis/pre-implement-2026-12-01-stripe-connect-onboarding.md`. Q1–Q16 remain the product decisions;
+Q17–Q24 settle the review's product consequences (product owner, 2026-12-01).
 Design-only. Blocked on E01 Phase 2/4, S02, S03 and both payments-foundation phases (Dependencies).
 Issues: #18 (E02-S04), folding in #28 (E02-S04-T01); epic #9
 Source: `.ai/specs/product-brief.md` (R05/D04, R09/D10, R18/D19, D16, D18), `.ai/specs/backlog.md`
@@ -35,7 +36,7 @@ before a mentor's first payout, and #20 (booking) and #22 (payout) depend on thi
 | Q2 | Money flow | **The platform collects each payment; #22 later transfers the mentor's share** (Stripe "separate charges and transfers"). A mentor needs only the `transfers` capability; booking does not need Connect. The platform carries refunds, chargebacks and negative balances. |
 | Q3 | Account type | **Express**: Stripe-hosted onboarding plus Stripe's Express Dashboard; the platform controls payouts. |
 | Q4 | Onboarding UX | **Redirect to Stripe-hosted onboarding** (Account Links). No new dependency. |
-| Q5 | Supported countries | **EEA + UK** (EU 27, Iceland, Liechtenstein, Norway, United Kingdom). This is the product country policy, not a guarantee of Stripe eligibility or fees; verify the Polish platform’s Connect configuration and current pricing before live release. Others are `unsupported`. Widening later is additive. |
+| Q5 | Supported countries | **EEA + UK** (EU 27, Iceland, Liechtenstein, Norway, United Kingdom). This is the product country policy, not a guarantee of Stripe eligibility or fees (Q18, Q19). Others are `unsupported`. Widening later is additive. |
 | Q6 | Bookability | **Keep S03:** onboarding is not required to be listed or booked; #22 holds payouts until ready. Epic #9's "with Connect onboarding" outcome wording is tracker drift (not edited, payments-foundation Q13). Q12 narrows this for mentors who can never be paid. |
 | Q7 | Business type | **Stripe asks** (individual or company); nothing is prefilled. Tax and DAC7 seller reporting go to the accountant as a pre-live gate next to domain-foundation Q11. |
 | Q8 | Who can start | **Any user holding `mentor`**, immediately; no profile, approval or price is required. |
@@ -47,6 +48,25 @@ before a mentor's first payout, and #20 (booking) and #22 (payout) depend on thi
 | Q14 | Stripe needs more information | **Ready, then restricted:** "Stripe needs more information before you can be paid" plus "Continue on Stripe"; payouts held; still bookable. **Still ready, with a deadline:** a soft notice "Stripe needs more information by ‹date›". No email (no mailer exists). |
 | Q15 | Test-mode accounts after #20 goes live | **Each account row stores its mode;** an other-mode row counts as "not started", so the mentor onboards again in live mode. |
 | Q16 | Ready definition | **`transfers` active, `payouts_enabled`, and nothing past due.** "Submitted, Stripe is verifying" is `pending`. |
+
+**Post-review decisions (product owner, 2026-12-01, after review 346a6df).** Stripe's
+[cross-border payouts](https://docs.stripe.com/connect/cross-border-payouts) page forbids
+cross-border payouts to `recipient`-agreement accounts, and the
+[service agreement](https://docs.stripe.com/connect/service-agreement-types) cannot be changed
+once accepted. The original draft's `recipient` for non-PL countries was therefore wrong, and
+the original Q5 rationale ("no cross-border payout fee") was unverified: Stripe's PL Connect
+pricing lists cross-border payouts "from 0.25%" without per-country rates.
+
+| # | Question | Decision |
+|---|---|---|
+| Q17 | Service agreement | **`full` for all supported countries, PL included.** Each mentor accepts Stripe's Connected Account Agreement and has a direct Stripe relationship. `recipient` + Global Payouts is a different product outside Q2 and needs its own spec. |
+| Q18 | Q5 without the fee rationale | **EEA + UK stands regardless of fees.** Stripe's confirmation of cross-border and currency-conversion pricing for the PL platform becomes a **pre-live gate** next to the accountant/DAC7 gate (Q7); bad pricing reopens Q5 then. The platform pays these fees (`fees.payer = application`); their effect on the mentor's share is #22/D11. |
+| Q19 | A supported country Stripe cannot serve | **Narrowing is pre-approved before any live-mode account exists:** Phase 1's country check may remove countries Stripe does not confirm for the PL platform; implementation records it in the journal and reports it to the product owner. Widening, and any change once a live account exists (it would block mentors under Q12), comes back to the product owner. |
+| Q20 | Ever-ready account that Stripe no longer has | **Founders may `reset` an ever-ready row only when Stripe confirms the account is missing** (nothing to delete, no balance at Stripe). Until reset the mentor stays bookable with payouts held (Q6). Ready → `rejected` with an existing account stays a manual case with Stripe support (`ever_ready` refusal). |
+| Q21 | D18 and blocked mentors | **D18 unchanged.** A mentor approved while `unsupported`/`rejected` starts the window without a stamp and counts as a miss; `unsupported` rows in `list` remain the founders' trigger to reopen D04. |
+| Q22 | Mentor copy for `connect_adoption_needed` | **"We couldn't finish setting up your payout account. Please contact the founders."** "Try again in a few minutes" is kept only for genuine Stripe outages (`stripe_unavailable`). |
+| Q23 | Closing #18 | **Close #18 when its three phases ship; #18 AC2's payout-held proof moves explicitly into #22's acceptance criteria** (one comment on each issue at that time). #18 does not stay open waiting for #22. |
+| Q24 | Audit retention | **`forever`** for `connect_account.started/refreshed/reset` (approves the former author default). |
 
 ## 📝 Dependencies
 
@@ -90,18 +110,20 @@ no reverse dependency from ConnectReadiness into MentorBookability.
 |---|---|---|
 | #28 create/read | Test-mode Express account created with full agreement; fresh retrieve maps status | Phase 1, SDK/API test-mode smoke plus fake/DB tests; record account/platform mode and API version without secrets |
 | #18 AC1 | Fetched payable account produces ready, first_ready_at and exactly one verify transition | Phase 1 real-handler test; Phase 2 mentor browser flow |
-| #18 AC2 / #22 no Connect | Absent/other-mode/unconfigured/non-ready/reset-pending local readiness never reports ready | Readiness matrix here; **actual first-payout held/not sent integration test remains #22**, so this spec alone does not complete #18 AC2 |
+| #18 AC2 / #22 no Connect | Absent/other-mode/unconfigured/non-ready/reset-pending local readiness never reports ready | Readiness matrix here; **actual first-payout held/not sent integration test moves to #22's acceptance criteria (Q23)**; #18 closes when its phases ship |
 | #18 AC3 | Unsupported choice sends no Stripe create, blocks bookability and readiness; corrected choice unblocks | Phase 2 browser and transactional stamp tests |
 | Foundation contract 7 | Handler failure/redelivery, held-DB race, fenced conflict/retry, reviewed refresh and complete capped backfill | Phase 1 race tests + Phase 3 CLI/backfill proof |
 
 Phase 1 exits only with pinned SDK/controller/full-agreement validation and its real-DB tests.
 A fake proves app behavior, not Stripe eligibility: test-mode smoke against the configured Polish
 platform must succeed for PL and a supported cross-border country, and every advertised country
-must be checked against Stripe's current country/capability support before release. Phase 2 exits
+must be checked against Stripe's current country/capability support before release; Q19 governs
+any country Stripe does not confirm. Phase 2 exits
 with all amended S03 fixtures and browser tests passing. Phase 3 exits with CLI crash/retry,
 audit and multi-pass backfill tests and the runbook. All phases require lint/typecheck/build/
-100% unit coverage; UI/route/DB phases require integration. No implementation/API compatibility
-failure may be silently recorded in the journal as permission to change a product decision.
+100% unit coverage; UI/route/DB phases require integration. Apart from Q19's pre-approved
+narrowing, no implementation/API compatibility failure may be silently recorded in the journal as
+permission to change a product decision.
 
 ## 📝 Problem Statement
 
@@ -232,7 +254,7 @@ before any snapshot effect; they are not remote observations. `MentorBookability
 | `verify` | `onboarding`, `pending`, `restricted` | `ready` | Stripe snapshot |
 | `restrict` | `onboarding`, `pending`, `ready` | `restricted` | Stripe snapshot |
 | `reject` | `onboarding`, `pending`, `ready`, `restricted` | `rejected` | Stripe snapshot |
-| `reset` | `not_created`, `onboarding`, `pending`, `restricted`, `rejected` | `closed` | founder CLI (never ready) |
+| `reset` | `not_created`, `onboarding`, `pending`, `restricted`, `rejected` | `closed` | founder CLI (never ready, or ever-ready with a confirmed missing account, Q20) |
 
 Initial `not_created`; `closed` is terminal. Every (from, to) pair maps to exactly one transition,
 so `applySnapshot` derives the name from (`current`, `target`). A unit test asserts that
@@ -304,7 +326,7 @@ Stripe calls use the foundation client (`timeout: 3000`, `maxNetworkRetries: 0`)
     requirement_collection: "stripe" }, capabilities: { transfers: { requested: true } },
     tos_acceptance: { service_agreement }, metadata: { devmentor_connect_account_id: row.id } },
     { idempotencyKey: "connect-create:" + row.id })`.
-  - `service_agreement = "full"` for every supported country. Stripe's current
+  - `service_agreement = "full"` for every supported country (Q17). Stripe's current
     [cross-border Connect guidance](https://docs.stripe.com/connect/cross-border-payouts)
     excludes recipient agreements from this flow; recipient/Global Payouts is outside Q2.
     Step 1 verifies the controller/capability combination with the foundation's installed SDK,
@@ -321,8 +343,8 @@ Stripe calls use the foundation client (`timeout: 3000`, `maxNetworkRetries: 0`)
   - Stripe idempotency keys expire after 24 hours. When `create_requested_at` is older than 23
     hours, look for an account whose `metadata.devmentor_connect_account_id` equals the
     row id and adopt it; **never issue a new create with the expired/near-expiry key**. **Mentor paths** read one page (`limit: 100`, within the 10 s budget); if
-    it is not found and Stripe reports more pages, they fail `stripe_unavailable` and log
-    `connect_adoption_needed` rather than risk a duplicate. **CLI** `refresh` pages
+    it is not found and Stripe reports more pages, they fail `connect_adoption_needed` (Q22
+    copy, not `stripe_unavailable`) and log it rather than risk a duplicate. **CLI** `refresh` pages
     through up to 10 pages. Missing after the cap or a complete scan → `connect_adoption_needed`,
     exit/fail without creating or closing the row. Multiple matches → identity error, no adoption.
     Founders investigate in Stripe/support and retry refresh; a negative list result cannot prove
@@ -345,7 +367,7 @@ Stripe calls use the foundation client (`timeout: 3000`, `maxNetworkRetries: 0`)
      Store `disabled_reason = other`, clear due fields, and transition onboarding/pending/ready
      to restricted (restricted/rejected stay there). Keep id and first_ready_at for operator
      recovery. `ConnectReadiness` is not_ready/blocked; log `connect_account_deleted`, CLI reports
-     `account_missing`, and mentor copy asks them to contact the founders. This is still a
+     `account_missing` (founders may reset it, Q20), and mentor copy asks them to contact the founders. This is still a
      committed reconciliation; authentication failures instead roll back and return 500/503.
   2. For an account observation, set/flush the Stripe id before `account_created` if still
      `not_created`. Derive `target = targetStatus(row.status, snapshot, first_ready_at !== null)`.
@@ -370,7 +392,8 @@ Stripe calls use the foundation client (`timeout: 3000`, `maxNetworkRetries: 0`)
   conflicts → `ReconciliationConflictError`.
 - **`reset(row, osUser)`** (CLI, Q13), a recoverable delete with a durable reset intent:
   1. Before external deletion, `withMentorLock` re-reads the active current-mode row under lock.
-     Refuse first_ready_at (`ever_ready`) and unsupported/closed. If create_requested_at exists
+     Refuse unsupported/closed. A row with first_ready_at takes the **ever-ready missing path**
+     below instead of steps 2–3. If create_requested_at exists
      but the Stripe id is missing, refuse `creation_incomplete`: run refresh/ensure to resolve
      creation first, then retry reset. A concurrent in-flight create therefore cannot be orphaned
      by closing its row. A never-requested local not_created row can close without HTTP.
@@ -398,6 +421,16 @@ Stripe calls use the foundation client (`timeout: 3000`, `maxNetworkRetries: 0`)
      withMentorLock then re-reads that same row/id/intent, transitions reset → closed, and calls
      recordIfBookable with the same tx and now. Audit connect_account.reset in that transaction.
      A second reset resumes the same intent; no replacement account is created by reset.
+  **Ever-ready missing path (Q20).** No reset intent and no DELETE. Retrieve the known id through
+  reconcile; the fenced callback (User then account locks, same id and mode re-read) proceeds only
+  for a `missing` observation (deleted object or confirmed `resource_missing`; auth/permission/
+  timeout errors fail). It applies the missing observation as in `applySnapshot` step 1 (ready
+  → restricted; restricted/rejected stay) and then transitions reset → closed, calls
+  recordIfBookable and audits `connect_account.reset` with `{ everReady: true, accountMissing:
+  true }`, all in that transaction. A deleted Stripe account cannot return, so no further fence
+  is needed. An existing account (any state, including rejected) refuses `ever_ready` and
+  commits nothing beyond the ordinary fenced snapshot apply. first_ready_at stays on the closed
+  row; the mentor then starts again with a new row, and any held payouts are #22's to route.
   A failed/ambiguous delete leaves both durable markers for retry (exit 1); the page explains
   that founders are resetting the account. A crash after delete resumes with resource_missing
   and completes the local transaction. Once delete_requested_at exists, concurrent runners
@@ -449,7 +482,7 @@ local status is not proof that a transfer succeeded or that Stripe has not chang
 
 | Entry | Access | Behaviour |
 |---|---|---|
-| `startPayoutSetupAction` | `mentor.workspace` | input `country`: one of the 31 codes or `"other"`. Redirect as above, or `fail(validation_error \| already_started \| stripe_unavailable \| stripe_not_configured \| busy)` |
+| `startPayoutSetupAction` | `mentor.workspace` | input `country`: one of the 31 codes or `"other"`. Redirect as above, or `fail(validation_error \| already_started \| stripe_unavailable \| connect_adoption_needed \| stripe_not_configured \| busy)` |
 | `GET /mentor/payouts/continue` | `mentor.workspace` (`defineRoute`) | ensures the account exists (resumes `not_created`), creates an Account Link (`type: account_onboarding`, `collection_options.fields: eventually_due`, `refresh_url` = this route, `return_url` = `/mentor/payouts/return`, both from `APP_URL`), then 303 to its URL. Only for `not_created`/`onboarding`/`pending`/`restricted`, and for `ready` with requirements due; otherwise 303 to the page. Stripe failure → 303 `/mentor/payouts?error=stripe_unavailable`. `Cache-Control: no-store` |
 | `GET /mentor/payouts/return` | `mentor.workspace` | `refresh(row, user)`; 303 to `/mentor/payouts?refreshed=1`, or `?refreshed=busy` on an exhausted conflict, or `?error=stripe_unavailable` |
 | `GET /mentor/payouts/dashboard` | `mentor.workspace` | `details_submitted` true: `accounts.createLoginLink`, 303. Otherwise, or on a Stripe error, 303 to `/mentor/payouts?error=stripe_unavailable` (error) or the page |
@@ -519,7 +552,7 @@ Routes and actions: see Architecture. CLI (founders, D19 shell trust boundary; E
 |---|---|
 | `npm run payments:connect -- list [--status <s>] [--limit N]` | Current-mode rows when configured; both modes when unconfigured, with an explicit `mode=test/live` column (limit 1–500, default 100), newest `statusChangedAt` first: `mentor@example.com PL ready since=2026-12-03 due=- acct_…` (`deleted-user` when `user_id` is null; `due=<date>` when requirements are due). `No accounts.` when empty. Exit 0. Works without Stripe configured |
 | `npm run payments:connect -- refresh --mentor <email> \| --all [--before <ISO instant>]` | Refreshes active rows, including unresolved create intents via ensure/adoption (`--all`: at most 500 with updated_at < cutoff, oldest updated_at then id; closed rows skipped). Default cutoff is run start; print it and use the same --before value on subsequent passes. Reject future/invalid cutoffs. Successful refresh updates updated_at >= cutoff; pending-reset/failed rows remain reported as unresolved. Pending resets report reset_pending and require reset to resume; they are not counted as refreshed. Prints `acct_… ready (was pending)` / `unchanged` / `busy` / `failed code=…` per account. Audit `connect_account.refreshed` once per run with counts (and the row id for `--mentor`). Print selected/remaining counts; repeat capped passes with that same cutoff until remaining=0, stopping for failed/unresolved accounts. Exit 1 if any account failed or was busy/reset_pending; unconfigured → exit 1 `stripe_not_configured` |
-| `npm run payments:connect -- reset --mentor <email>` | Q13 reset; prints `Reset acct_…: closed`. Refusals: `ever_ready`, `not_found`, `nothing_to_reset`, `creation_incomplete`, `account_missing`, `connect_adoption_needed`. Exit 1 |
+| `npm run payments:connect -- reset --mentor <email>` | Q13 reset; prints `Reset acct_…: closed`. Refusals: `ever_ready` (an existing ever-ready account; a confirmed missing one is reset, Q20), `not_found`, `nothing_to_reset`, `creation_incomplete`, `account_missing`, `connect_adoption_needed`. Exit 1 |
 
 Audit actions (author default, open to override): `connect_account.started`, `.refreshed`
 and `.reset`, ids and codes only, retention `forever`, like the foundation's
@@ -551,6 +584,9 @@ Account Links and Login Links, and read access to Accounts.
 - Flash messages: `?refreshed=1` → none (the state speaks); `?refreshed=busy` → "Stripe is still
   updating your account. Refresh this page in a moment." (payments-foundation Q12);
   `?error=stripe_unavailable` → "Stripe isn't responding. Please try again in a few minutes."
+  `?error=connect_adoption_needed` → "We couldn't finish setting up your payout account. Please
+  contact the founders." (Q22). Mentor paths that log `connect_adoption_needed` redirect with
+  this code instead of `stripe_unavailable`; the action fails with it too.
 - Dates use `formatInZone` with "(Warsaw time)". Stripe buttons are links styled as buttons, marked
   as leaving the site ("opens Stripe"). The status block is an `aria-live="polite"` region.
 - `/mentor` gains a "Payouts" card with a one-line status ("Not set up", "Waiting for Stripe",
@@ -614,11 +650,16 @@ and SHALL re-fetch on conflict.
 
 #### ADDED Requirement: Founders list, refresh and reset payout accounts
 The system SHALL let founders list accounts by status, refresh them from Stripe, and reset an
-account that never became ready, with an audit event per run.
+account that never became ready or that Stripe confirms no longer exists, with an audit event per run.
 
 ##### Scenario: Reset refused after ready
-- WHEN `reset` names a mentor whose account was ever ready
+- WHEN `reset` names a mentor whose account was ever ready and still exists at Stripe
 - THEN it exits 1 with `ever_ready` and nothing changes at Stripe or in the database
+
+##### Scenario: Reset of a vanished account that was ready
+- WHEN `reset` names a mentor whose account was ever ready and Stripe confirms it no longer exists
+- THEN the row is closed without a Stripe delete, one `connect_account.reset` audit is written,
+  and the mentor can start payout setup again
 
 ### Capability: mentor-offer
 
@@ -706,6 +747,7 @@ Frozen by: `packages/app/src/server/mentor-offer/mentor-bookability.test.ts`
 | Stripe down | Start/continue → `stripe_unavailable` copy; webhook → foundation failure path (500, retry, `list`). |
 | Stripe rejects (fraud or terms) | `rejected`: not bookable, payouts blocked; founders see it in `list` and may `reset` (never-ready) after talking to the mentor. |
 | A ready mentor is later rejected | `rejected`; `reset` refuses (`ever_ready`). Founders handle any held money by hand under R18/D19 with Stripe support. |
+| A ready mentor's Stripe account disappears | Next observation → `restricted`, bookable, payouts held, "contact the founders"; `reset` confirms the account missing and closes the row (Q20); the mentor starts again. |
 | Role revoked | Page and routes return 403; the row stays (Q11); `list` still shows it. Re-grant resumes at the same state. |
 | User deleted | `user_id` null; `list` shows `deleted-user`; the account at Stripe is untouched (#32). |
 | Account created in the Stripe Dashboard by hand | Unknown to us; events log `connect_account_unknown` and are processed with no effect. |
@@ -725,6 +767,8 @@ Frozen by: `packages/app/src/server/mentor-offer/mentor-bookability.test.ts`
 - **Pre-live legal gate (Q7).** DAC7 seller reporting and the tax treatment of mentor payouts go to
   the accountant with domain-foundation Q11, before #20 lifts the live-key guard. This spec stores
   no tax data.
+- **Pre-live pricing gate (Q18).** Stripe confirms cross-border and currency-conversion payout
+  pricing for the PL platform before #20 lifts the live-key guard; unacceptable pricing reopens Q5.
 - **Stripe parameters.** The `controller` / `service_agreement` combination is verified against the
   pinned API version in Step 1. Full agreements are required for the selected Connect cross-border
   flow; do not substitute Global Payouts or widen the approved country policy.
@@ -747,9 +791,9 @@ Frozen by: `packages/app/src/server/mentor-offer/mentor-bookability.test.ts`
 | D16 | Volume assumption behind the account listing and `--all` caps | product owner |
 | D18 | Stamps are never rewritten; the predicate amendment applies forward only (S03 Risks) | product owner |
 
-Q1–Q16 were approved by the product owner on 2026-12-01. Author default, open to override:
-audit retention `forever` for the three `connect_account.*` actions. No product-brief decision
-is superseded.
+Q1–Q24 were approved by the product owner on 2026-12-01 (Q24 approves audit retention
+`forever` for the three `connect_account.*` actions). D18 is explicitly unchanged (Q21).
+No product-brief decision is superseded.
 
 ## 📝 Testing
 
@@ -760,7 +804,9 @@ is superseded.
   `applySnapshot` lookup by id or metadata, unknown account, deadline fields, allowlisted
   `disabledReason`, frozen country once `create_requested_at` is set, one-page adoption on
   mentor paths vs ten in the CLI, reset of a `not_created` row with and without an adoptable
-  account, `closed` rows skipped, reset refusals and `resource_missing`); config (loopback-only
+  account, `closed` rows skipped, reset refusals and `resource_missing`, ever-ready missing reset
+  closes with one audit and an ever-ready existing or rejected account refuses `ever_ready`,
+  `connect_adoption_needed` mapped to its own mentor copy); config (loopback-only
   `STRIPE_API_BASE_URL`, refused with live keys); routes (redirect targets, link parameters,
   no-store, access, busy mapping, the per-user throttle, plain `<a>` links); readiness; bookability pure and SQL agreement;
   CLI (`main` with injected deps: parsing, formats, caps, exit codes, audit, pool closed in
@@ -827,7 +873,8 @@ One release, as with S03 Q14: production Stripe stays unconfigured until all thr
 ### Phase 1 – Connect integration
 1. **Verify Stripe parameters and config.** Against the pinned SDK/API version, confirm the Express
    `controller` parameters, `full` agreement for all supported countries, Account Link and login-link rules, and
-   the EEA + UK list; record the result in the journal. Add `STRIPE_API_BASE_URL` to
+   the EEA + UK list; record the result in the journal. A country Stripe does not confirm is
+   removed under Q19 and reported to the product owner. Add `STRIPE_API_BASE_URL` to
    `stripe-config.ts` (test keys and loopback hosts only) and the client (`host`/`port`/`protocol`) + tests; update
    `.env.example` and BC §4.
 2. **Domain:** `connect-account.ts` lifecycle, `supported-countries.ts`, `target-status.ts` + tests.
